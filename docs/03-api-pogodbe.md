@@ -181,7 +181,7 @@ Predal je `(machineId, slot)`, kjer je `slot` = `slotCode`. Prazen predal nima i
 | GET | `/sales/stats` | OPERATOR, frontend-api | `from`, `to`, `top` (privzeto 5, največ 20) | 200 |
 | GET | `/sales/stats/{machineId}` | OPERATOR, frontend-api | statistika avtomata | 200 |
 | PUT | `/sales/{saleId}/reconciliation` | OPERATOR | `NEEDS_RECONCILIATION` → `RESOLVED`; isto telo na rešeni prodaji 200; drugo telo 409 | 200; 404 `SALE_NOT_FOUND`, 409 `INVALID_STATE_TRANSITION` |
-| POST | `/sales/closings` | OPERATOR | ni idempotenten; ustvari `DRAFT` z izračunanimi vsotami | 201; 404 `MACHINE_NOT_FOUND`, 409 `CLOSING_EXISTS`, 422 |
+| POST | `/sales/closings` | OPERATOR | ni idempotenten; ustvari `DRAFT` z izračunanimi vsotami; neznan `machineId` da `DRAFT` z ničelnimi vsotami (Sales ne kliče Machine) | 201; 409 `CLOSING_EXISTS`, 422 |
 | GET | `/sales/closings` | OPERATOR, frontend-api | filtri `from`, `to` (datum), `machineId`, `status` | 200 |
 | GET | `/sales/closings/{id}` | kot zgoraj | | 200; 404 `CLOSING_NOT_FOUND` |
 | PUT | `/sales/closings/{id}` | OPERATOR | `DRAFT`: zamenja opombo in preračuna vsote; `status: CONFIRMED` potrdi; isto telo na potrjenem 200 | 200; 404 `CLOSING_NOT_FOUND`, 409 `CLOSING_CONFIRMED`, `CLOSING_HAS_OPEN_RECONCILIATION` |
@@ -231,7 +231,7 @@ Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izd
 
 ## 10. Skupni artefakt
 
-Specifikacije so `backend/<storitev>/openapi.yaml` (machine, monitoring, product, inventory, sales) in `backend/gateway/openapi.yaml`. Storitve jo generirajo iz kode (FastAPI, springdoc) in jo interno strežejo na `/openapi.json`; `backend/export_openapi.py` jo iz tekočih zabojnikov zapiše v `openapi.yaml`, z `--check` pa CI preveri, da sta enaki. Gateway je obraten: `backend/gateway/openapi.yaml` je izvor, po katerem gateway preverja zahteve, in je skupna pogodba za Web UI (tipi odjemalca so generirani iz nje, test v `frontend/` preveri ujemanje). `SaleEvent` in `MeasurementIn` sta komponenti specifikacij Sales, Monitoring in gatewaya (brez ločenih datotek); pogodbeni test preveri, da modeli gatewaya ustrezajo tem komponentam. Lastnik datoteke je lastnik komponente; spremembo pregledajo porabniki.
+Specifikacije so `backend/<storitev>/openapi.yaml` (machine, monitoring, product, inventory, sales) in `backend/gateway/openapi.yaml`. Python storitve jo generirajo iz kode (FastAPI); `backend/export_openapi.py` jo iz tekočih zabojnikov zapiše v `openapi.yaml`. Java storitve (Machine, Monitoring, Sales) imajo `openapi.yaml` kot izvor in ga nespremenjenega strežejo na `/openapi.json`; `OpenApiContractTest` preveri, da se poti, `operationId` in kode odgovorov ujemajo s kodo. Vse storitve interno strežejo `/openapi.json`, CI z `export_openapi.py --check` preveri, da je enak `openapi.yaml`. Gateway je obraten: `backend/gateway/openapi.yaml` je izvor, po katerem gateway preverja zahteve, in je skupna pogodba za Web UI (tipi odjemalca so generirani iz nje, test v `frontend/` preveri ujemanje). `SaleEvent` in `MeasurementIn` sta komponenti specifikacij Sales, Monitoring in gatewaya (brez ločenih datotek); pogodbeni test preveri, da modeli gatewaya ustrezajo tem komponentam. Lastnik datoteke je lastnik komponente; spremembo pregledajo porabniki.
 
 ## 11. Pokritost metod (pogoj predmeta)
 

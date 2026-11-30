@@ -31,7 +31,7 @@ class HealthTest extends AbstractApiTest {
   @Test
   @SuppressWarnings("unchecked")
   void healthRoutesAreNotInOpenApi() {
-    Map<String, Object> paths = (Map<String, Object>) get("/openapi.json").json().get("paths");
+    Map<String, Object> paths = (Map<String, Object>) get("/v3/api-docs").json().get("paths");
 
     assertThat(paths).isNotNull();
     assertThat(paths.keySet()).noneMatch(path -> path.startsWith("/health"));
