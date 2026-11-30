@@ -14,8 +14,8 @@ import org.yaml.snakeyaml.Yaml;
 import si.vending.monitoring.core.support.AbstractApiTest;
 
 /**
- * #23 and #25 criterion: the committed {@code openapi.yaml} equals the runtime {@code
- * /openapi.json} for the measurement, status, threshold and alert operations (method + path, {@code
+ * #23 and #25 criterion: the committed {@code openapi.yaml} matches the code-derived {@code
+ * /v3/api-docs} for the measurement, status, threshold and alert operations (method + path, {@code
  * operationId}, documented response codes). Later issues extend {@link #inScope}.
  */
 class OpenApiContractTest extends AbstractApiTest {
@@ -63,7 +63,7 @@ class OpenApiContractTest extends AbstractApiTest {
   @Test
   void runtimeSpecHasAllMeasurementStatusThresholdAndAlertOperationsOfTheCommittedFile()
       throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
 
     assertThat(operations(committed(), false)).hasSize(11);
     assertThat(operations(runtime, false)).isEqualTo(operations(committed(), false));
@@ -71,7 +71,7 @@ class OpenApiContractTest extends AbstractApiTest {
 
   @Test
   void runtimeSpecHasTheSameOperationIdsAndResponseCodes() throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
 
     assertThat(operations(runtime, true)).isEqualTo(operations(committed(), true));
   }

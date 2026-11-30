@@ -14,8 +14,8 @@ import org.yaml.snakeyaml.Yaml;
 import si.vending.sales.core.support.AbstractApiTest;
 
 /**
- * #26 criterion: the committed {@code openapi.yaml} equals the runtime {@code /openapi.json} for
- * the sale intake operation (operation, operationId and documented response codes).
+ * #26 criterion: the committed {@code openapi.yaml} matches the code-derived {@code /v3/api-docs}
+ * for the sale intake operation (operation, operationId and documented response codes).
  */
 class OpenApiContractTest extends AbstractApiTest {
 
@@ -63,7 +63,7 @@ class OpenApiContractTest extends AbstractApiTest {
   /** #27 criterion: the four read operations are documented at runtime as in the committed file. */
   @Test
   void runtimeSpecDocumentsTheReadOperationsLikeTheCommittedFile() throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
     Map<String, Object> committed = committed();
 
     for (String path :
@@ -78,7 +78,7 @@ class OpenApiContractTest extends AbstractApiTest {
 
   @Test
   void runtimeSpecDocumentsTheSameIntakeOperationAsTheCommittedFile() throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
 
     assertThat(intake(runtime)).isEqualTo(intake(committed()));
     assertThat(Set.of(intake(runtime))).doesNotContain("no POST /v1/sales");
@@ -89,7 +89,7 @@ class OpenApiContractTest extends AbstractApiTest {
    */
   @Test
   void runtimeSpecDocumentsTheReconciliationOperationLikeTheCommittedFile() throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
     Map<String, Object> committed = committed();
     String path = "/v1/sales/{saleId}/reconciliation";
 
@@ -106,7 +106,7 @@ class OpenApiContractTest extends AbstractApiTest {
    */
   @Test
   void runtimeSpecDocumentsTheClosingOperationsLikeTheCommittedFile() throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
     Map<String, Object> committed = committed();
     String list = "/v1/sales/closings";
     String one = "/v1/sales/closings/{id}";

@@ -10,6 +10,7 @@ COPY mvnw pom.xml ./
 RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
 
 COPY src/ src/
+COPY openapi.yaml ./
 # Tests run in CI, not in the image build.
 RUN ./mvnw -B -q -DskipTests package \
     && mkdir -p /out \

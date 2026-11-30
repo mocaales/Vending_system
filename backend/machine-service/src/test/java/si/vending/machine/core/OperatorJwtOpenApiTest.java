@@ -15,7 +15,7 @@ class OperatorJwtOpenApiTest extends AbstractApiTest {
   @SuppressWarnings("unchecked")
   void operatorSecurityMatchesRuntime() throws Exception {
     Map<String, Object> spec = new Yaml().load(Files.readString(Path.of("openapi.yaml")));
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
     for (var document : List.of(spec, runtime)) {
       var components = (Map<String, Object>) document.get("components");
       var schemes = (Map<String, Object>) components.get("securitySchemes");

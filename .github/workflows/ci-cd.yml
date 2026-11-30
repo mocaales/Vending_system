@@ -686,8 +686,7 @@ jobs:
           if [ -f backend/export_openapi.py ]; then
             pip install httpx pyyaml --quiet
             set -a; . ./.env; set +a
-            python backend/export_openapi.py --check || \
-              echo "::warning::OpenAPI spec differences found (expected during development)"
+            python backend/export_openapi.py --check
           else
             echo "::notice::backend/export_openapi.py not found; skipping check."
           fi

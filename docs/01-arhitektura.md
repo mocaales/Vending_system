@@ -676,7 +676,7 @@ Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minuta
 | Ogrodje | Python 3.12, FastAPI | Java 21, Spring Boot 4.1, Maven | Node.js 24, Express, TypeScript | React, TypeScript, Vite |
 | Baza in bazen | SQLAlchemy 2 + psycopg 3 (5 + 5) | Spring Data JPA, HikariCP (5) | `pg` (5) | — |
 | Migracije | Alembic | Flyway | node-pg-migrate | — |
-| OpenAPI | generira FastAPI | springdoc (`/openapi.json`) | najprej `openapi.yaml`, zahteve preverja express-openapi-validator | tipi iz `backend/gateway/openapi.yaml` |
+| OpenAPI | generira FastAPI | `openapi.yaml` je izvor, streže se na `/openapi.json`; test preveri ujemanje s kodo | najprej `openapi.yaml`, zahteve preverja express-openapi-validator | tipi iz `backend/gateway/openapi.yaml` |
 | Odjemalec HTTP | httpx | RestClient | fetch | fetch |
 | Testi | pytest, Testcontainers | JUnit 5, Spring Boot Test, Testcontainers | Vitest, supertest, Testcontainers | Vitest, Testing Library |
 | Lint | Ruff | Spotless | ESLint, Prettier | ESLint |

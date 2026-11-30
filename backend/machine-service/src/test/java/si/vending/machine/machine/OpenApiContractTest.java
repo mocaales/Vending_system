@@ -14,7 +14,8 @@ import org.yaml.snakeyaml.Yaml;
 import si.vending.machine.core.support.AbstractApiTest;
 
 /**
- * #17 criterion 6: the committed {@code openapi.yaml} equals the runtime {@code /openapi.json}.
+ * #17 criterion 6: the committed {@code openapi.yaml} matches the code-derived {@code /v3/api-docs}
+ * (operations, ids, response codes).
  *
  * <p>Springdoc cannot reproduce the hand-written YAML byte for byte (descriptions, {@code
  * x-callers}), so this compares the structure that clients depend on: operations (method + path),
@@ -64,14 +65,14 @@ class OpenApiContractTest extends AbstractApiTest {
 
   @Test
   void runtimeSpecHasTheSameOperationsAsTheCommittedFile() throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
 
     assertThat(operations(runtime, false)).isEqualTo(operations(committed(), false));
   }
 
   @Test
   void runtimeSpecHasTheSameOperationIdsAndResponseCodes() throws IOException {
-    Map<String, Object> runtime = get("/openapi.json").json();
+    Map<String, Object> runtime = get("/v3/api-docs").json();
 
     assertThat(operations(runtime, true)).isEqualTo(operations(committed(), true));
   }

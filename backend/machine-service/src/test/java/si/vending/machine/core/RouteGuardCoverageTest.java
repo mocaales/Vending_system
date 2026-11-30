@@ -34,6 +34,8 @@ class RouteGuardCoverageTest extends AbstractApiTest {
           // liveness and readiness probes for the container orchestrator (no business data)
           "HealthController#live",
           "HealthController#ready",
+          // the committed contract as JSON; public like the springdoc document it replaces
+          "OpenApiController#openApi",
           // Spring Boot error page for unmatched or failed requests; no business data
           "BasicErrorController#error",
           "BasicErrorController#errorHtml",
@@ -44,7 +46,7 @@ class RouteGuardCoverageTest extends AbstractApiTest {
           "CoreTestController#trace",
           "CoreTestController#items");
 
-  /** Package prefixes of public handlers: springdoc serves /openapi.json and its resources. */
+  /** Package prefixes of public handlers: springdoc serves /v3/api-docs and its resources. */
   private static final List<String> PUBLIC_PACKAGES = List.of("org.springdoc.");
 
   @Autowired RequestMappingHandlerMapping mapping;
