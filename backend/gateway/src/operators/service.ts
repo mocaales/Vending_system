@@ -2,6 +2,7 @@ import bcrypt from "bcrypt";
 import { Pool } from "pg";
 import { ApiError } from "../core/errors";
 import { normalizeEmail } from "../core/email";
+import { toOperatorOut } from "./mapper";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -15,15 +16,6 @@ interface Operator {
   deactivated_at: string | null;
 }
 
-const sanitize = (op: Operator) => ({
-  id: op.id,
-  email: op.email,
-  name: op.name,
-  status: op.status,
-  createdAt: op.created_at,
-  deactivatedAt: op.deactivated_at ?? undefined,
-});
-
 export const listOperators = async (
   db: Pool,
   status: string | undefined,
@@ -34,14 +26,14 @@ export const listOperators = async (
   const params: unknown[] = [];
 
   if (status) {
-    params.push(status.toUpperCase());
+    params.push(status);
     conditions.push(`status = $${params.length}::operator_status`);
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const { rows: items } = await db.query<Operator>(
     `SELECT id, email, name, status, token_version, created_at, deactivated_at
-     FROM operators ${where} ORDER BY created_at ASC
+     FROM operators ${where} ORDER BY email ASC, id ASC
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, limit, offset],
   );
@@ -49,7 +41,7 @@ export const listOperators = async (
     `SELECT COUNT(*)::int AS total FROM operators ${where}`,
     params,
   );
-  return { items: items.map(sanitize), total: countRows[0].total, limit, offset };
+  return { items: items.map(toOperatorOut), total: countRows[0].total, limit, offset };
 };
 
 export const getOperator = async (db: Pool, id: string) => {
@@ -58,7 +50,7 @@ export const getOperator = async (db: Pool, id: string) => {
     [id],
   );
   if (!rows[0]) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
-  return sanitize(rows[0]);
+  return toOperatorOut(rows[0]);
 };
 
 export const createOperator = async (db: Pool, email: string, name: string, password: string) => {
@@ -70,7 +62,7 @@ export const createOperator = async (db: Pool, email: string, name: string, pass
        RETURNING id, email, name, status, token_version, created_at, deactivated_at`,
       [normalizeEmail(email), name, hash],
     );
-    return sanitize(rows[0]);
+    return toOperatorOut(rows[0]);
   } catch (err) {
     if ((err as { code?: string }).code === "23505")
       throw new ApiError(409, "OPERATOR_EMAIL_TAKEN", "Email already taken");
@@ -86,7 +78,7 @@ export const updateOperator = async (db: Pool, id: string, email: string, name: 
       [normalizeEmail(email), name, id],
     );
     if (!rows[0]) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
-    return sanitize(rows[0]);
+    return toOperatorOut(rows[0]);
   } catch (err) {
     if ((err as { code?: string }).code === "23505")
       throw new ApiError(409, "OPERATOR_EMAIL_TAKEN", "Email already taken");
@@ -99,7 +91,7 @@ export const deactivateOperator = async (db: Pool, id: string, callerId: string)
 
   const { rows } = await db.query<Operator>("SELECT id, status FROM operators WHERE id = $1", [id]);
   if (!rows[0]) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
-  if (rows[0].status === "INACTIVE") return;
+  if (rows[0].status === "DEACTIVATED") return;
 
   const { rows: activeCount } = await db.query(
     "SELECT COUNT(*)::int AS n FROM operators WHERE status = 'ACTIVE'",
@@ -108,7 +100,7 @@ export const deactivateOperator = async (db: Pool, id: string, callerId: string)
     throw new ApiError(409, "OPERATOR_LAST_ACTIVE", "Cannot deactivate the last active operator");
 
   await db.query(
-    `UPDATE operators SET status = 'INACTIVE', deactivated_at = now(),
+    `UPDATE operators SET status = 'DEACTIVATED', deactivated_at = now(),
      token_version = token_version + 1 WHERE id = $1`,
     [id],
   );

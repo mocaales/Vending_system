@@ -17,7 +17,7 @@ beforeAll(async () => {
   db = createPool(container.getConnectionUri());
 
   await db.query(`
-    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'INACTIVE');
+    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'DEACTIVATED');
     CREATE TABLE operators (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email TEXT NOT NULL UNIQUE,
@@ -65,6 +65,54 @@ describe("GET /api/v1/operators", () => {
   it("returns 401 without token", async () => {
     const res = await request.get("/api/v1/operators");
     expect(res.status).toBe(401);
+  });
+});
+
+describe("operator list filter and order (#122)", () => {
+  it("lists operators ordered by email ascending", async () => {
+    for (const email of ["zz@test.com", "mm@test.com", "bb@test.com"]) {
+      await auth(request.post("/api/v1/operators")).send({
+        email,
+        name: "Order",
+        password: "password-secure-123",
+      });
+    }
+    const res = await auth(request.get("/api/v1/operators?limit=200"));
+    const emails = res.body.items.map((o: { email: string }) => o.email);
+    expect(emails).toEqual([...emails].sort());
+    expect(emails.indexOf("bb@test.com")).toBeLessThan(emails.indexOf("mm@test.com"));
+  });
+
+  it("deactivated operator is returned by ?status=DEACTIVATED with deactivatedAt", async () => {
+    const created = await auth(request.post("/api/v1/operators")).send({
+      email: "deact@test.com",
+      name: "Deact",
+      password: "password-secure-123",
+    });
+    expect((await auth(request.delete(`/api/v1/operators/${created.body.id}`))).status).toBe(204);
+    const res = await auth(request.get("/api/v1/operators?status=DEACTIVATED"));
+    expect(res.status).toBe(200);
+    const found = res.body.items.find((o: { id: string }) => o.id === created.body.id);
+    expect(found.status).toBe("DEACTIVATED");
+    expect(typeof found.deactivatedAt).toBe("string");
+  });
+
+  it.each(["INACTIVE", "active", "FOO"])(
+    "rejects ?status=%s with 422 on field status",
+    async (v) => {
+      const res = await auth(request.get(`/api/v1/operators?status=${v}`));
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe("VALIDATION_ERROR");
+      expect(res.body.details[0].field).toBe("status");
+    },
+  );
+});
+
+describe("GET /api/v1/auth/me shape (#122)", () => {
+  it("returns exactly OperatorOut keys", async () => {
+    const res = await auth(request.get("/api/v1/auth/me"));
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(["createdAt", "email", "id", "name", "status"]);
   });
 });
 
@@ -146,7 +194,7 @@ describe("DELETE /api/v1/operators/:id", () => {
     expect(res.status).toBe(204);
 
     const check = await auth(request.get(`/api/v1/operators/${id}`));
-    expect(check.body.status).toBe("INACTIVE");
+    expect(check.body.status).toBe("DEACTIVATED");
   });
 
   it("returns 409 OPERATOR_IS_SELF when deactivating self", async () => {

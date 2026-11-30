@@ -4,6 +4,7 @@ import { config } from "../core/config";
 import { signToken } from "../core/jwt";
 import { ApiError } from "../core/errors";
 import { normalizeEmail } from "../core/email";
+import { toOperatorOut } from "../operators/mapper";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -75,11 +76,11 @@ export const login = async (db: Pool, email: string, password: string): Promise<
 
 export const getMe = async (db: Pool, operatorId: string) => {
   const { rows } = await db.query(
-    "SELECT id, email, name, status, created_at FROM operators WHERE id = $1",
+    "SELECT id, email, name, status, created_at, deactivated_at FROM operators WHERE id = $1",
     [operatorId],
   );
   if (!rows[0]) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
-  return rows[0];
+  return toOperatorOut(rows[0]);
 };
 
 export const revokeSession = async (db: Pool, operatorId: string): Promise<void> => {

@@ -81,7 +81,7 @@ beforeAll(async () => {
   container = await new PostgreSqlContainer("postgres:17-alpine").start();
   db = createPool(container.getConnectionUri());
   await db.query(`
-    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'INACTIVE');
+    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'DEACTIVATED');
     CREATE TABLE operators (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,

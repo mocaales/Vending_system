@@ -94,7 +94,7 @@ components:
           type: string
         status:
           type: string
-          enum: [ACTIVE, INACTIVE]
+          enum: [ACTIVE, DEACTIVATED]
         createdAt:
           type: string
           format: date-time
@@ -202,13 +202,17 @@ components:
 
     PublicSlot:
       type: object
-      required: [slotCode, productId]
+      required: [slotCode, productId, productName]
+      additionalProperties: false
       properties:
         slotCode:
           type: string
         productId:
           type: string
           format: uuid
+        productName:
+          description: Naziv iz Product; null, če Product ne odgovori.
+          type: [string, "null"]
 
     PublicAvailability:
       type: object
@@ -229,8 +233,9 @@ components:
             $ref: "#/components/schemas/PublicSlot"
 
     Section:
+      description: "STALE returns last known data and its original asOf, up to VIEW_STALE_MAX_SECONDS (default 300 seconds). UNAVAILABLE returns null data."
       type: object
-      required: [status, asOf]
+      required: [status, asOf, data]
       properties:
         status:
           type: string
@@ -254,11 +259,13 @@ components:
 
     MachineOverviewOut:
       type: object
-      required: [machine, monitoring, thresholds, alarms, inventory]
+      required: [machine, monitoring, measurements, thresholds, alarms, inventory]
       properties:
         machine:
           $ref: "#/components/schemas/Section"
         monitoring:
+          $ref: "#/components/schemas/Section"
+        measurements:
           $ref: "#/components/schemas/Section"
         thresholds:
           $ref: "#/components/schemas/Section"
@@ -280,7 +287,9 @@ components:
           format: uuid
         slotId:
           type: string
+          minLength: 1
           maxLength: 8
+          pattern: "^[A-Za-z0-9_-]{1,8}$"
         productId:
           type: string
           format: uuid
@@ -290,7 +299,7 @@ components:
           maximum: 100
         unitPricePaid:
           type: string
-          pattern: "^\\d+(\\.\\d{1,2})?$"
+          pattern: "^\\d{1,10}(\\.\\d{1,2})?$"
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
@@ -317,6 +326,7 @@ components:
           format: date-time
         temperatureC:
           type: string
+          pattern: "^-?\\d+(\\.\\d+)?$"
         doorState:
           type: string
           enum: [OPEN, CLOSED]
@@ -430,6 +440,7 @@ paths:
     get:
       tags: [operators]
       summary: Seznam operaterjev
+      description: Razvrščeno po e-naslovu.
       security:
         - bearerAuth: []
       parameters:
@@ -437,7 +448,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [ACTIVE, INACTIVE]
+            enum: [ACTIVE, DEACTIVATED]
         - name: limit
           in: query
           schema:
@@ -630,6 +641,7 @@ paths:
     get:
       tags: [public]
       summary: Javni seznam avtomatov
+      description: Vsi neumaknjeni avtomati (največ 2000), brez strani.
       responses:
         "200":
           description: Seznam avtomatov (brez RETIRED)
@@ -793,156 +805,726 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 
-  # ── PROXY (prehod do poslovnih storitev) ─────────────────────────────────
+  # ── PROXY (prehodne poti do poslovnih storitev; vse iz ALLOWED_ROUTES) ───────
   /api/v1/machines:
     get:
       tags: [proxy]
-      summary: "→ Machine Service: seznam avtomatov"
+      summary: "→ Machine Service: GET /v1/machines"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
       responses:
-        "200": { description: OK }
-        "401": { description: Ni prijavljen }
-        "504": { description: Upstream timeout }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
     post:
       tags: [proxy]
-      summary: "→ Machine Service: ustvari avtomat"
+      summary: "→ Machine Service: POST /v1/machines"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
       responses:
-        "201": { description: Ustvarjen }
-        "401": { description: Ni prijavljen }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/machines/{id}:
     get:
       tags: [proxy]
-      summary: "→ Machine Service: podatki avtomata"
+      summary: "→ Machine Service: GET /v1/machines/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
       parameters:
         - name: id
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
-        "200": { description: OK }
-        "404": { description: Ni najden }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
     put:
       tags: [proxy]
-      summary: "→ Machine Service: posodobi avtomat"
+      summary: "→ Machine Service: PUT /v1/machines/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
       parameters:
         - name: id
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
-        "200": { description: OK }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
-      summary: "→ Machine Service: umakni avtomat"
+      summary: "→ Machine Service: DELETE /v1/machines/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
       parameters:
         - name: id
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
-        "204": { description: Umaknjen }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
 
-  /api/v1/sales:
-    get:
+  /api/v1/machines/{id}/status:
+    put:
       tags: [proxy]
-      summary: "→ Sales Service: seznam prodaj"
+      summary: "→ Machine Service: PUT /v1/machines/{id}/status"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
       responses:
-        "200": { description: OK }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
 
-  /api/v1/sales/stats:
+  /api/v1/machines/{id}/keys:
     get:
       tags: [proxy]
-      summary: "→ Sales Service: statistika"
+      summary: "→ Machine Service: GET /v1/machines/{id}/keys"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
       responses:
-        "200": { description: OK }
-
-  /api/v1/products:
-    get:
-      tags: [proxy]
-      summary: "→ Product Service: seznam izdelkov"
-      security:
-        - bearerAuth: []
-      responses:
-        "200": { description: OK }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
     post:
       tags: [proxy]
-      summary: "→ Product Service: dodaj izdelek"
+      summary: "→ Machine Service: POST /v1/machines/{id}/keys"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
       security:
         - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
       responses:
-        "201": { description: Ustvarjen }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
 
-  /api/v1/inventory/{machineId}:
+  /api/v1/machines/{id}/keys/{keyId}:
+    delete:
+      tags: [proxy]
+      summary: "→ Machine Service: DELETE /v1/machines/{id}/keys/{keyId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/machine-service/openapi.yaml."
+      x-target: machine
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: keyId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/measurements/{machineId}:
     get:
       tags: [proxy]
-      summary: "→ Inventory Service: zaloga avtomata"
+      summary: "→ Monitoring Service: GET /v1/measurements/{machineId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
       security:
         - bearerAuth: []
       parameters:
         - name: machineId
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
-        "200": { description: OK }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    delete:
+      tags: [proxy]
+      summary: "→ Monitoring Service: DELETE /v1/measurements/{machineId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/monitoring/{machineId}/status:
+    get:
+      tags: [proxy]
+      summary: "→ Monitoring Service: GET /v1/monitoring/{machineId}/status"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/alerts:
     get:
       tags: [proxy]
-      summary: "→ Monitoring Service: alarmi"
+      summary: "→ Monitoring Service: GET /v1/alerts"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
       security:
         - bearerAuth: []
       responses:
-        "200": { description: OK }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/alerts/{id}/acknowledgement:
+    put:
+      tags: [proxy]
+      summary: "→ Monitoring Service: PUT /v1/alerts/{id}/acknowledgement"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/alerts/{id}/resolution:
+    put:
+      tags: [proxy]
+      summary: "→ Monitoring Service: PUT /v1/alerts/{id}/resolution"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/thresholds/{machineId}:
     get:
       tags: [proxy]
-      summary: "→ Monitoring Service: pragovi"
+      summary: "→ Monitoring Service: GET /v1/thresholds/{machineId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
       security:
         - bearerAuth: []
       parameters:
         - name: machineId
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
-        "200": { description: OK }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
     put:
       tags: [proxy]
-      summary: "→ Monitoring Service: nastavi pragove"
+      summary: "→ Monitoring Service: PUT /v1/thresholds/{machineId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
       security:
         - bearerAuth: []
       parameters:
         - name: machineId
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
-        "200": { description: OK }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
-      summary: "→ Monitoring Service: ponastavi pragove"
+      summary: "→ Monitoring Service: DELETE /v1/thresholds/{machineId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/monitoring-service/openapi.yaml."
+      x-target: monitoring
       security:
         - bearerAuth: []
       parameters:
         - name: machineId
           in: path
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
-        "204": { description: Ponastavljeno }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/products:
+    get:
+      tags: [proxy]
+      summary: "→ Product Service: GET /v1/products"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    post:
+      tags: [proxy]
+      summary: "→ Product Service: POST /v1/products"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/products/{id}:
+    get:
+      tags: [proxy]
+      summary: "→ Product Service: GET /v1/products/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    put:
+      tags: [proxy]
+      summary: "→ Product Service: PUT /v1/products/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    delete:
+      tags: [proxy]
+      summary: "→ Product Service: DELETE /v1/products/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/categories:
+    get:
+      tags: [proxy]
+      summary: "→ Product Service: GET /v1/categories"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    post:
+      tags: [proxy]
+      summary: "→ Product Service: POST /v1/categories"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/categories/{id}:
+    get:
+      tags: [proxy]
+      summary: "→ Product Service: GET /v1/categories/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    put:
+      tags: [proxy]
+      summary: "→ Product Service: PUT /v1/categories/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    delete:
+      tags: [proxy]
+      summary: "→ Product Service: DELETE /v1/categories/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/product-service/openapi.yaml."
+      x-target: product
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/movements:
+    get:
+      tags: [proxy]
+      summary: "→ Inventory Service: GET /v1/inventory/movements"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/refill:
+    post:
+      tags: [proxy]
+      summary: "→ Inventory Service: POST /v1/inventory/refill"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/expired:
+    delete:
+      tags: [proxy]
+      summary: "→ Inventory Service: DELETE /v1/inventory/expired"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/product/{productId}:
+    get:
+      tags: [proxy]
+      summary: "→ Inventory Service: GET /v1/inventory/product/{productId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/{machineId}:
+    get:
+      tags: [proxy]
+      summary: "→ Inventory Service: GET /v1/inventory/{machineId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/{machineId}/{slot}:
+    get:
+      tags: [proxy]
+      summary: "→ Inventory Service: GET /v1/inventory/{machineId}/{slot}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,8}$" }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    put:
+      tags: [proxy]
+      summary: "→ Inventory Service: PUT /v1/inventory/{machineId}/{slot}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,8}$" }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    delete:
+      tags: [proxy]
+      summary: "→ Inventory Service: DELETE /v1/inventory/{machineId}/{slot}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,8}$" }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/{machineId}/{slot}/threshold:
+    put:
+      tags: [proxy]
+      summary: "→ Inventory Service: PUT /v1/inventory/{machineId}/{slot}/threshold"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,8}$" }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales/stats:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales/stats"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales/stats/{machineId}:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales/stats/{machineId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales/closings:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales/closings"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    post:
+      tags: [proxy]
+      summary: "→ Sales Service: POST /v1/sales/closings"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    delete:
+      tags: [proxy]
+      summary: "→ Sales Service: DELETE /v1/sales/closings"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales/closings/{id}:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales/closings/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    put:
+      tags: [proxy]
+      summary: "→ Sales Service: PUT /v1/sales/closings/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+    delete:
+      tags: [proxy]
+      summary: "→ Sales Service: DELETE /v1/sales/closings/{id}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales/{saleId}:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales/{saleId}"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: saleId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales/{saleId}/reconciliation:
+    put:
+      tags: [proxy]
+      summary: "→ Sales Service: PUT /v1/sales/{saleId}/reconciliation"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: saleId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
