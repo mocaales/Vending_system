@@ -17,7 +17,10 @@ class ServiceTokenUniquenessTest {
   private static final String SHARED = "same-token-shared-by-two-callers";
 
   private final ApplicationContextRunner runner =
-      new ApplicationContextRunner().withUserConfiguration(CoreConfig.class);
+      new ApplicationContextRunner()
+          .withUserConfiguration(CoreConfig.class)
+          .withPropertyValues(
+              "JWT_SECRET=" + si.vending.machine.core.support.OperatorTokens.SECRET);
 
   @Test
   void startupFailsWhenTwoCallersShareOneToken() {

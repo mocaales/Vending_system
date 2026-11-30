@@ -1,5 +1,5 @@
 import { useState, FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { GatewayError } from "../api/client";
 import { getErrorMessage } from "../api/errors";
@@ -7,6 +7,7 @@ import { getErrorMessage } from "../api/errors";
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +19,16 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(email, password);
-      navigate("/", { replace: true });
+      const from = location.state?.from;
+      const path =
+        typeof from?.pathname === "string" &&
+        from.pathname.startsWith("/") &&
+        !from.pathname.startsWith("//") &&
+        !from.pathname.includes("\\") &&
+        from.pathname !== "/login"
+          ? from.pathname + (from.search ?? "") + (from.hash ?? "")
+          : "/";
+      navigate(path, { replace: true });
     } catch (err) {
       if (err instanceof GatewayError) {
         setError(getErrorMessage(err.body.code));
@@ -73,7 +83,11 @@ export default function LoginPage() {
             />
           </div>
 
-          {error && <div className="alert alert-error">{error}</div>}
+          {error && (
+            <div role="alert" className="alert alert-error">
+              {error}
+            </div>
+          )}
 
           <button
             type="submit"
@@ -84,6 +98,9 @@ export default function LoginPage() {
             {loading ? "Prijavljam..." : "Prijava"}
           </button>
         </form>
+        <p style={{ marginTop: 16, fontSize: "0.875rem", color: "var(--text-secondary)" }}>
+          Registracije ni. Račun vam ustvari obstoječi operater (Operaterji → Dodaj operaterja).
+        </p>
       </div>
     </div>
   );

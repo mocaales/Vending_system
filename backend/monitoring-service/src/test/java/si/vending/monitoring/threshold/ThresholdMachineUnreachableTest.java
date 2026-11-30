@@ -27,7 +27,12 @@ class ThresholdMachineUnreachableTest extends AbstractApiTest {
   }
 
   private static final String[] OPERATOR = {
-    "X-Service-Token", GATEWAY_TOKEN, "X-Operator-Id", "2f0e3c1a-7b9d-4c55-8a1e-6d4b9f0c3e21"
+    "X-Service-Token",
+    GATEWAY_TOKEN,
+    "X-Operator-Id",
+    "2f0e3c1a-7b9d-4c55-8a1e-6d4b9f0c3e21",
+    "Authorization",
+    si.vending.monitoring.core.support.OperatorTokens.bearer("2f0e3c1a-7b9d-4c55-8a1e-6d4b9f0c3e21")
   };
 
   @Test

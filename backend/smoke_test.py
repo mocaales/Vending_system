@@ -29,6 +29,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import httpx
+
 import smoke_email
 
 WAIT_SECONDS = 60  # outboxi (Sales, Inventory) delujejo v ozadju, zato koraki počakajo

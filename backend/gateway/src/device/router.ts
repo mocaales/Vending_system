@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { config } from "../core/config";
 import { ApiError } from "../core/errors";
 import { asyncHandler } from "../core/asyncHandler";
+import { relayResponse } from "../core/relay";
 import { verifyMachineKey } from "./keyVerifier";
 
 const forwardToService = async (
@@ -30,16 +31,7 @@ const forwardToService = async (
       signal: AbortSignal.timeout(parseInt(process.env.PROXY_TIMEOUT_MS ?? "10000", 10)),
     });
 
-    const contentType = upstream.headers.get("content-type") ?? "";
-    if (upstream.status === 204 || upstream.headers.get("content-length") === "0") {
-      res.status(upstream.status).send();
-      return;
-    }
-    if (contentType.includes("application/json")) {
-      res.status(upstream.status).json(await upstream.json());
-    } else {
-      res.status(upstream.status).send(await upstream.text());
-    }
+    await relayResponse(upstream, res);
   } catch (err) {
     const name = (err as Error).name;
     if (name === "TimeoutError" || name === "AbortError") {

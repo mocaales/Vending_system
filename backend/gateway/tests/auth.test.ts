@@ -18,7 +18,7 @@ beforeAll(async () => {
   db = createPool(container.getConnectionUri());
 
   await db.query(`
-    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'INACTIVE');
+    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'DEACTIVATED');
     CREATE TABLE operators (
       id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email           TEXT NOT NULL UNIQUE,
@@ -155,7 +155,7 @@ describe("bootstrapOperator", () => {
     const freshContainer = await new PostgreSqlContainer("postgres:17-alpine").start();
     const freshDb = createPool(freshContainer.getConnectionUri());
     await freshDb.query(`
-      CREATE TYPE operator_status AS ENUM ('ACTIVE', 'INACTIVE');
+      CREATE TYPE operator_status AS ENUM ('ACTIVE', 'DEACTIVATED');
       CREATE TABLE operators (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         email TEXT NOT NULL UNIQUE,

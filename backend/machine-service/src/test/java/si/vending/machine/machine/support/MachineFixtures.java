@@ -14,7 +14,12 @@ public final class MachineFixtures {
   /** An operator request as the gateway forwards it: gateway service token plus operator id. */
   public static String[] operator() {
     return new String[] {
-      "X-Service-Token", AbstractApiTest.GATEWAY_TOKEN, "X-Operator-Id", OPERATOR_ID
+      "X-Service-Token",
+      AbstractApiTest.GATEWAY_TOKEN,
+      "X-Operator-Id",
+      OPERATOR_ID,
+      "Authorization",
+      si.vending.machine.core.support.OperatorTokens.bearer(OPERATOR_ID)
     };
   }
 

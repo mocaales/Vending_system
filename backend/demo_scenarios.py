@@ -1,29 +1,49 @@
-"""Demo scenariji prodaje in zaloge (docs/02 Demonstracija), samo prek gatewaya.
+"""Demo scenariji (docs/02 Demonstracija, issue #44): prodaja in zaloga, monitoring, varnost.
 
 Scenariji:
   refill                  avtomat, izdelek, polnitev -> premik REFILL
   repeated-sale           ponovljena prodaja -> ena prodaja, en premik SALE
-  inventory-down          Inventory ustavljen -> prodaja PENDING, po zagonu APPLIED
+  inventory-down          Inventory ustavljen -> prodaja PENDING, po zagonu APPLIED (ustavi zaboj.)
   archive-reconciliation  arhiviranje z neusklajeno prodajo -> 409, po RESOLVED 204
+  temperature             dve visoki meritvi -> alarm TEMPERATURE_HIGH in e-posta v Mailpit
+  offline                 ni meritev -> alarm OFFLINE, nova meritev ga samodejno razresi
+  smtp-outage             Mailpit ustavljen -> obvestilo PENDING, po zagonu SENT (ustavi zaboj.)
+  foreign-key             ključ avtomata A na avtomatu B -> 403 MACHINE_KEY_MISMATCH
+  retire-with-stock       umik avtomata z zalogo -> 409, po praznjenju 204
+  redeploy                ponovni zagon sales-service med klici prek gatewaya (ponovno ustvari)
+  jwt                     popačen in potekel JWT -> 401; neposreden klic brez JWT -> 401
 
 Uporaba (iz korena repozitorija, sklad teče):
     set -a; . ./.env; set +a
-    python backend/demo_scenarios.py                  # vsi po vrsti
+    python backend/demo_scenarios.py                  # varni scenariji po vrsti
     python backend/demo_scenarios.py inventory-down   # samo izbrani
+    python backend/demo_scenarios.py --all            # vsi, tudi zaustavljanje zabojnikov
+    python backend/demo_scenarios.py --help
 
-inventory-down ustavi in znova zažene zabojnik inventory-service (`docker compose`).
-Okolje kot pri smoke_test.py: BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD, GATEWAY_URL.
+Brez imen se poženejo samo scenariji, ki ne posegajo v zabojnike. Scenariji, ki zabojnik
+ustavijo ali ponovno ustvarijo (inventory-down, smtp-outage, redeploy), ga vedno povrnejo
+(`docker compose`), vendar jih je treba navesti po imenu ali z --all.
+Okolje: BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD, GATEWAY_URL (privzeto
+http://localhost:8080), MAILPIT_URL (privzeto http://localhost:8025); scenarij jwt še JWT_SECRET.
+Vrne 0, ko vsi izbrani scenariji uspejo, sicer 1.
 """
 
+import base64
+import hashlib
+import hmac
+import json
 import os
 import subprocess
 import sys
+import threading
 import time
-from datetime import date, timedelta
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
 import httpx
+
 from smoke_test import (
     SmokeError,
     create_machine,
@@ -38,6 +58,7 @@ from smoke_test import (
 
 REPOSITORY = Path(__file__).parents[1]  # docker compose najde docker-compose.yml v korenu
 RECOVERY_SECONDS = 120  # Sales ponavlja zmanjšanje z naraščajočim zamikom (5 s, 10 s, 20 s ...)
+MAILPIT_URL = os.environ.get("MAILPIT_URL", "http://localhost:8025").rstrip("/")
 ATTEMPTS = 5  # poskusi, da Inventory ustavimo pred outboxom Sales (ta pregleda vsako sekundo)
 
 
@@ -50,8 +71,68 @@ def check(condition: bool, message: str) -> None:
         raise SmokeError(message)
 
 
-def compose(*args: str) -> None:
-    subprocess.run(["docker", "compose", *args], cwd=REPOSITORY, check=True, capture_output=True)
+def compose(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["docker", "compose", *args],
+        cwd=REPOSITORY,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
+def poll(fn: Callable[[], object], timeout: float, every: float = 2.0) -> object:
+    """Ponavlja `fn`, dokler ne vrne resnične vrednosti; po izteku vrne None."""
+    deadline = time.monotonic() + timeout
+    while True:
+        result = fn()
+        if result:
+            return result
+        if time.monotonic() > deadline:
+            return None
+        time.sleep(every)
+
+
+def measure(
+    http: httpx.Client, key: str, machine_id: str, temp: str, door: str = "CLOSED"
+) -> httpx.Response:
+    body = {
+        "measurementId": str(uuid4()),
+        "machineId": machine_id,
+        "observedAt": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "temperatureC": temp,
+        "doorState": door,
+    }
+    return http.post("/api/v1/device/measurements", json=body, headers={"X-Machine-Key": key})
+
+
+def send_measurement(http: httpx.Client, key: str, machine_id: str, temp: str) -> None:
+    response = measure(http, key, machine_id, temp)
+    check(response.status_code in (200, 201), f"measurement: {response.status_code}")
+
+
+def alarm(http: httpx.Client, machine_id: str, kind: str) -> dict | None:
+    params = {"machineId": machine_id, "type": kind}
+    items = expect(http.get("/api/v1/alerts", params=params), 200)["items"]
+    return items[0] if items else None
+
+
+def mail_subject(name: str) -> str | None:
+    response = httpx.get(f"{MAILPIT_URL}/api/v1/search", params={"query": name}, timeout=10.0)
+    response.raise_for_status()
+    for message in response.json().get("messages") or []:
+        if name in message.get("Subject", ""):
+            return message["Subject"]
+    return None
+
+
+def retire(http: httpx.Client, machine_id: str) -> None:
+    """Pospravi za scenarijem; napake se ne prijavijo (avtomat je lahko že umaknjen)."""
+    try:
+        http.delete(f"/api/v1/machines/{machine_id}")
+    except httpx.HTTPError:
+        pass
 
 
 def refill_body(machine_id: str, product_id: str, quantity: int) -> dict:
@@ -200,16 +281,251 @@ def archive_reconciliation(http: httpx.Client) -> None:
     say(f"arhiviranje izdelka -> 204, stanje izdelka {status}")
 
 
+def temperature(http: httpx.Client) -> None:
+    """Dve visoki meritvi (9,5 C): alarm TEMPERATURE_HIGH ACTIVE in e-posta v Mailpit."""
+    name = f"Demo temp {uuid4().hex[:6]}"
+    machine_id, key = create_machine(http, name)
+    try:
+        for _ in range(2):
+            send_measurement(http, key, machine_id, "9.50")
+        say("2 meritvi 9,50 C -> 201")
+        found = poll(lambda: alarm(http, machine_id, "TEMPERATURE_HIGH"), 30)
+        check(found is not None, "no TEMPERATURE_HIGH alarm after 2 readings of 9.50")
+        check(found["status"] == "ACTIVE", f"alarm status {found['status']}")
+        say(f"alarm TEMPERATURE_HIGH {found['id']}: ACTIVE")
+        subject = poll(lambda: mail_subject(name), 60, 3)
+        check(subject is not None, f"no mail in Mailpit for '{name}' within 60 s")
+        say(f"e-posta v Mailpit: '{subject}'")
+    finally:
+        retire(http, machine_id)
+
+
+def offline(http: httpx.Client) -> None:
+    """Ni meritev: alarm OFFLINE; nova meritev ga samodejno razresi (AUTO)."""
+    machine_id, key = create_machine(http, f"Demo offline {uuid4().hex[:6]}")
+    try:
+        thresholds = {
+            "maxTempC": "8.0",
+            "resetTempC": "7.0",
+            "consecutiveReadings": 2,
+            "doorOpenMaxSeconds": 120,
+            "noDataMaxSeconds": 1,
+        }
+        expect(http.put(f"/api/v1/thresholds/{machine_id}", json=thresholds), 200)
+        send_measurement(http, key, machine_id, "5.00")
+        say("prag noDataMaxSeconds 1 s, ena meritev, nato tišina")
+        found = poll(lambda: alarm(http, machine_id, "OFFLINE"), 90, 3)
+        check(found is not None, "no OFFLINE alarm within 90 s")
+        check(found["status"] == "ACTIVE", f"OFFLINE status {found['status']}")
+        say(f"alarm OFFLINE {found['id']}: ACTIVE")
+        send_measurement(http, key, machine_id, "5.00")
+
+        def resolved() -> dict | None:
+            a = alarm(http, machine_id, "OFFLINE")
+            return a if a and a["status"] == "RESOLVED" else None
+
+        done = poll(resolved, 90, 3)
+        check(done is not None, "OFFLINE not RESOLVED after a fresh measurement (90 s)")
+        check(done["resolution"] == "AUTO", f"resolution {done['resolution']}")
+        say("nova meritev -> alarm OFFLINE RESOLVED (AUTO)")
+    finally:
+        retire(http, machine_id)
+
+
+def smtp_outage(http: httpx.Client) -> None:
+    """Mailpit ustavljen: alarm ostane ACTIVE, obvestilo PENDING; po zagonu SENT."""
+    name = f"Demo smtp {uuid4().hex[:6]}"
+    machine_id, key = create_machine(http, name)
+    try:
+        compose("stop", "mailpit")
+        say("docker compose stop mailpit")
+        for _ in range(2):
+            send_measurement(http, key, machine_id, "9.50")
+        found = poll(lambda: alarm(http, machine_id, "TEMPERATURE_HIGH"), 30)
+        check(found is not None, "alarm not opened while SMTP is down")
+
+        def pending() -> dict | None:
+            a = alarm(http, machine_id, "TEMPERATURE_HIGH")
+            n = a["notification"] if a else None
+            return a if n and n["status"] == "PENDING" and n["attempts"] >= 1 else None
+
+        a = poll(pending, 60, 3)
+        check(a is not None, "notification did not reach PENDING with attempts >= 1 in 60 s")
+        check(a["status"] == "ACTIVE", f"alarm changed to {a['status']}")
+        say(f"alarm ACTIVE, obvestilo PENDING (poskusov {a['notification']['attempts']})")
+    finally:
+        compose("start", "mailpit")
+    say("docker compose start mailpit")
+
+    def sent() -> dict | None:
+        try:
+            a = alarm(http, machine_id, "TEMPERATURE_HIGH")
+            return a if a and a["notification"]["status"] == "SENT" and mail_subject(name) else None
+        except httpx.HTTPError:
+            return None  # Mailpit se še zaganja
+
+    try:
+        done = poll(sent, 150, 5)
+        check(done is not None, "notification not SENT with mail in Mailpit within 150 s")
+        say(f"obvestilo SENT (poskusov {done['notification']['attempts']}), e-posta v Mailpit")
+    finally:
+        retire(http, machine_id)
+
+
+def foreign_key(http: httpx.Client) -> None:
+    """Ključ avtomata A pošlje meritev za avtomat B: 403 MACHINE_KEY_MISMATCH."""
+    a_id, a_key = create_machine(http, f"Demo keyA {uuid4().hex[:6]}")
+    b_id, _ = create_machine(http, f"Demo keyB {uuid4().hex[:6]}")
+    try:
+        response = measure(http, a_key, b_id, "5.00")
+        expect(response, 403, "MACHINE_KEY_MISMATCH")
+        say("ključ avtomata A, machineId avtomata B -> 403 MACHINE_KEY_MISMATCH")
+    finally:
+        retire(http, a_id)
+        retire(http, b_id)
+
+
+def retire_with_stock(http: httpx.Client) -> None:
+    """Umik avtomata z zalogo: 409 MACHINE_HAS_STOCK; po praznjenju predala 204."""
+    machine_id, _, product = prepare(http, 3)
+    emptied = False
+    try:
+        expect(http.delete(f"/api/v1/machines/{machine_id}"), 409, "MACHINE_HAS_STOCK")
+        say("umik z zalogo 3 -> 409 MACHINE_HAS_STOCK")
+        expect(http.delete(f"/api/v1/inventory/{machine_id}/A1"), 204)
+        emptied = True
+        expect(http.delete(f"/api/v1/machines/{machine_id}"), 204)
+        say("po praznjenju predala A1 -> umik 204")
+    finally:
+        if not emptied:
+            http.delete(f"/api/v1/inventory/{machine_id}/A1")
+        retire(http, machine_id)
+        http.delete(f"/api/v1/products/{product['id']}")  # arhiv, najboljši poskus
+
+
+def redeploy(http: httpx.Client) -> None:
+    """Ponovni zagon sales-service med klici prek gatewaya: po zagonu zdrav, klici 200."""
+    paths = ["/api/v1/machines", "/api/v1/products", "/api/v1/alerts"]
+    statuses: list[int] = []
+    stop = threading.Event()
+    headers = {"Authorization": http.headers["Authorization"]}
+
+    def hammer() -> None:
+        with httpx.Client(base_url=str(http.base_url), timeout=10.0) as client:
+            while not stop.is_set():
+                for path in paths:
+                    try:
+                        statuses.append(client.get(path, headers=headers).status_code)
+                    except httpx.HTTPError:
+                        statuses.append(0)
+                time.sleep(1)
+
+    worker = threading.Thread(target=hammer)
+    worker.start()
+    try:
+        compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "sales-service")
+    finally:
+        stop.set()
+        worker.join()
+    say("docker compose up -d --force-recreate --wait sales-service")
+    for path in paths:
+        expect(http.get(path), 200)
+    bad = sorted({s for s in statuses if s != 200})
+    check(not bad, f"gateway non-200 during redeploy: {bad} of {len(statuses)}")
+    say(f"sales-service ponovno ustvarjen, zdrav; {len(statuses)} klicev prek gatewaya, vsi 200")
+
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def jwt_payload(token: str) -> dict:
+    segment = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+
+
+def sign_hs256(claims: dict, secret: str) -> str:
+    header = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    body = b64url(json.dumps(claims).encode())
+    signature = hmac.new(secret.encode(), f"{header}.{body}".encode(), hashlib.sha256).digest()
+    return f"{header}.{body}.{b64url(signature)}"
+
+
+def jwt_scenario(http: httpx.Client) -> None:
+    """JWT: popačen podpis -> TOKEN_INVALID, potekel -> TOKEN_EXPIRED, brez JWT v servisu -> 401."""
+    token = http.headers["Authorization"].removeprefix("Bearer ")
+    claims = jwt_payload(token)
+    when = lambda ts: datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    say(
+        f"JWT: sub {claims['sub']}, name '{claims['name']}', "
+        f"iat {when(claims['iat'])}, exp {when(claims['exp'])}"
+    )
+    check(claims["exp"] - claims["iat"] == 8 * 3600, "token lifetime is not 8 h")
+    say("veljavnost žetona 8 h (exp - iat)")
+
+    def with_token(value: str) -> httpx.Response:
+        return http.get("/api/v1/machines", headers={"Authorization": f"Bearer {value}"})
+
+    head, body, signature = token.split(".")
+    flipped = ("A" if signature[0] != "A" else "B") + signature[1:]
+    expect(with_token(f"{head}.{body}.{flipped}"), 401, "TOKEN_INVALID")
+    say("spremenjen podpis -> 401 TOKEN_INVALID")
+
+    secret = os.environ.get("JWT_SECRET")
+    check(bool(secret), "JWT_SECRET is not set (set -a; . ./.env; set +a)")
+    now = int(time.time())
+    past = dict(claims, iat=now - 7200, exp=now - 3600)
+    expect(with_token(sign_hs256(past, secret)), 401, "TOKEN_EXPIRED")
+    say("pravilno podpisan žeton z exp v preteklosti -> 401 TOKEN_EXPIRED")
+
+    # neposreden klic servisa mimo gatewaya: servisni žeton in X-Operator-Id, brez JWT
+    script = (
+        'wget -S -O /dev/null --header "X-Service-Token: $GATEWAY_SERVICE_TOKEN" '
+        f'--header "X-Operator-Id: {claims["sub"]}" '
+        "{extra}http://localhost:8000/v1/machines 2>&1 | grep -m1 'HTTP/'"
+    )
+
+    def direct(extra: str = "") -> str:
+        out = compose("exec", "-T", "machine-service", "sh", "-c", script.format(extra=extra))
+        return out.stdout.strip()
+
+    try:
+        status = direct()
+    except subprocess.CalledProcessError as error:
+        status = (error.stdout or "").strip()
+    check(" 401 " in f"{status} ", f"direct call without JWT: expected 401, got '{status}'")
+    say("machine-service neposredno (servisni žeton + X-Operator-Id, brez JWT) -> 401")
+    status = direct(f'--header "Authorization: Bearer {token}" ')
+    check(" 200 " in f"{status} ", f"direct call with JWT: expected 200, got '{status}'")
+    say("isti klic z veljavnim JWT -> 200 (kontrola)")
+
+
+# Scenariji, ki zabojnik ustavijo ali ponovno ustvarijo (vedno ga povrnejo): le z imenom ali --all.
+DISRUPTIVE = {"inventory-down", "smtp-outage", "redeploy"}
+
 SCENARIOS = {
     "refill": refill,
     "repeated-sale": repeated_sale,
     "inventory-down": inventory_down,
     "archive-reconciliation": archive_reconciliation,
+    "temperature": temperature,
+    "offline": offline,
+    "smtp-outage": smtp_outage,
+    "foreign-key": foreign_key,
+    "retire-with-stock": retire_with_stock,
+    "redeploy": redeploy,
+    "jwt": jwt_scenario,
 }
 
 
 def main(argv: list[str] | None = None, transport: httpx.BaseTransport | None = None) -> int:
-    names = (sys.argv[1:] if argv is None else argv) or list(SCENARIOS)
+    args = sys.argv[1:] if argv is None else argv
+    if "-h" in args or "--help" in args:
+        print(__doc__)
+        return 0
+    if "--all" in args:
+        args = [a for a in args if a != "--all"] or list(SCENARIOS)
+    names = args or [name for name in SCENARIOS if name not in DISRUPTIVE]
     unknown = [name for name in names if name not in SCENARIOS]
     if unknown:
         print(f"Neznan scenarij: {', '.join(unknown)}. Na voljo: {', '.join(SCENARIOS)}")
@@ -229,9 +545,9 @@ def main(argv: list[str] | None = None, transport: httpx.BaseTransport | None = 
                 scenario = SCENARIOS[name]
                 print(f"== {name}: {scenario.__doc__.splitlines()[0]}")
                 scenario(http)
-                print("OK")
-        except (SmokeError, httpx.HTTPError, subprocess.CalledProcessError) as error:
-            print(f"FAIL {name}: {error}")
+                print(f"OK {name}")
+        except (SmokeError, httpx.HTTPError, subprocess.SubprocessError, KeyError) as error:
+            print(f"FAIL {name}: {error!r}" if not str(error) else f"FAIL {name}: {error}")
             return 1
     return 0
 

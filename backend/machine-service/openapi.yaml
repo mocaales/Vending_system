@@ -27,6 +27,8 @@ tags:
     description: Gateway only; never exposed to external clients.
 security:
   - OperatorId: []
+    ServiceToken: []
+    BearerAuth: []
 paths:
   /v1/machines:
     get:
@@ -39,6 +41,8 @@ paths:
       x-callers: [OPERATOR, inventory, monitoring, frontend-api]
       security:
         - OperatorId: []
+          ServiceToken: []
+          BearerAuth: []
         - ServiceToken: []
       parameters:
         - $ref: '#/components/parameters/TraceId'
@@ -122,6 +126,8 @@ paths:
       x-callers: [OPERATOR, inventory, monitoring, frontend-api]
       security:
         - OperatorId: []
+          ServiceToken: []
+          BearerAuth: []
         - ServiceToken: []
       responses:
         '200':
@@ -344,6 +350,10 @@ paths:
         '504': {$ref: '#/components/responses/UpstreamTimeout'}
 components:
   securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
     OperatorId:
       type: apiKey
       in: header
@@ -381,7 +391,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Unauthenticated:
-      description: '`UNAUTHENTICATED`: missing, invalid or revoked token or key.'
+      description: '`UNAUTHENTICATED`: missing or invalid credentials; `TOKEN_EXPIRED`: expired operator JWT; `TOKEN_INVALID`: invalid operator JWT.'
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}

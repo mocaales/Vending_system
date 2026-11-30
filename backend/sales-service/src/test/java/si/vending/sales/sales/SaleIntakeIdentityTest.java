@@ -10,6 +10,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import si.vending.sales.core.AllowedCallers;
 import si.vending.sales.core.support.Http;
+import si.vending.sales.core.support.OperatorTokens;
 import si.vending.sales.sales.support.SalesApiTest;
 
 /**
@@ -80,7 +81,9 @@ class SaleIntakeIdentityTest extends SalesApiTest {
         "X-Service-Token",
         GATEWAY_TOKEN,
         "X-Operator-Id",
-        OPERATOR_ID);
+        OPERATOR_ID,
+        "Authorization",
+        OperatorTokens.bearer(OPERATOR_ID));
   }
 
   @Test

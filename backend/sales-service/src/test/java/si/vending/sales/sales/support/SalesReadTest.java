@@ -128,7 +128,14 @@ public abstract class SalesReadTest extends SalesApiTest {
 
   /** Gateway token plus an operator id: the operator through the gateway. */
   protected static String[] operator() {
-    return new String[] {"X-Service-Token", GATEWAY_TOKEN, "X-Operator-Id", OPERATOR_ID};
+    return new String[] {
+      "X-Service-Token",
+      GATEWAY_TOKEN,
+      "X-Operator-Id",
+      OPERATOR_ID,
+      "Authorization",
+      si.vending.sales.core.support.OperatorTokens.bearer(OPERATOR_ID)
+    };
   }
 
   /** Gateway token without an identity header: the Frontend API module of the gateway. */

@@ -32,7 +32,7 @@ Projekt pri predmetu Storitveno usmerjene arhitekture (FERI UM), skupina_10, nov
 | [docs/03-api-pogodbe.md](docs/03-api-pogodbe.md) | API: konvencije, dogodka, končne točke, kode napak |
 | [docs/skupina_10.pdf](docs/skupina_10.pdf) | potrjena idejna zasnova (izhodišče obsega); nastala pred posodobitvijo zahtev predmeta, zato pri razlikah velja `docs/01`–`03` (tehnologije, baze, prijava, končne točke) |
 
-## Tehnologije (načrtovano)
+## Tehnologije
 
 | Področje | Izbira |
 |---|---|
@@ -56,21 +56,20 @@ Potek `CI` ([.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)) teče ob
 
 Napaka v eni komponenti opravilo ustavi z napako, ki našteje komponente, ki niso uspele. Artefakti: `backend-dist`, `backend-jars`, `backend-node-dist`, `frontend-dist` (build) ter `backend-coverage`, `java-coverage`, `node-coverage`, `frontend-coverage` (test).
 
-`lint`, `build` in `test` so obvezna preverjanja za združitev v `main`. Opravilo `smoke` (`docker compose up --wait`, `backend/export_openapi.py --check`, `backend/smoke_test.py`) je načrtovano; postane obvezno preverjanje, ko bo zeleno. Deploy sledi, ko bo aplikacija obstajala (načrtovano).
+`lint`, `build` in `test` so obvezna preverjanja za združitev v `main`. Opravilo `smoke` (`docker compose up --wait`, `backend/export_openapi.py --check`, `backend/smoke_test.py`) teče ob vsakem PR in na `main`, a ni obvezno preverjanje. Deploya ni.
 
-## Lokalni zagon (načrtovano)
-
-Ukazi bodo preverjeni, ko bo obstajalo ogrodje projekta.
+## Lokalni zagon
 
 ```bash
-cp .env.example .env                          # izpolni gesla baz, JWT_SECRET, žetone (openssl rand -hex 32) in prvega operaterja
-docker compose up --build --wait              # 6 komponent, 6 baz, Mailpit, frontend
+cp .env.example .env                          # izpolni gesla baz, JWT_SECRET (openssl rand -hex 32) in prvega operaterja
+docker compose up -d --build --wait           # 6 komponent, 6 baz, Mailpit, frontend
 pip install httpx pyyaml                      # enkrat, za skripte v backend/
-set -a; . ./.env; set +a                      # spremenljivke v lupino za skripte
+set -a; . ./.env; set +a                      # spremenljivke v lupino za skripte (potreben tudi JWT_SECRET)
 python backend/seed.py                        # začetni podatki prek gatewaya, ključi za simulator
-docker compose --profile sim up -d simulator
 python backend/smoke_test.py                  # glavni tok od prijave do alarma
 ```
+
+Simulator se ne zažene sam: `docker compose --profile sim up -d simulator`.
 
 | Naslov | Namen |
 |---|---|

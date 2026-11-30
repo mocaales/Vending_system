@@ -37,11 +37,20 @@ export const createOperatorsRouter = (db: Pool): Router => {
   router.get(
     "/api/v1/operators",
     auth,
-    asyncHandler(async (req: Request, res: Response) => {
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
       const { limit, offset } = parsePagination(req.query as Record<string, unknown>);
-      const status = Array.isArray(req.query.status)
-        ? undefined
-        : (req.query.status as string | undefined);
+      const raw = req.query.status;
+      if (
+        raw !== undefined &&
+        (typeof raw !== "string" || !["ACTIVE", "DEACTIVATED"].includes(raw))
+      ) {
+        return next(
+          new ApiError(422, "VALIDATION_ERROR", "Invalid status filter", [
+            { field: "status", issue: "must be ACTIVE or DEACTIVATED" },
+          ]),
+        );
+      }
+      const status = raw as string | undefined;
       res.json(await listOperators(db, status, limit, offset));
     }),
   );

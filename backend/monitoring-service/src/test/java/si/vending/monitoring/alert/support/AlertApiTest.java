@@ -78,7 +78,14 @@ public abstract class AlertApiTest extends MonitoringApiTest {
   }
 
   protected static String[] otherOperator() {
-    return new String[] {"X-Service-Token", GATEWAY_TOKEN, "X-Operator-Id", OTHER_OPERATOR_ID};
+    return new String[] {
+      "X-Service-Token",
+      GATEWAY_TOKEN,
+      "X-Operator-Id",
+      OTHER_OPERATOR_ID,
+      "Authorization",
+      si.vending.monitoring.core.support.OperatorTokens.bearer(OTHER_OPERATOR_ID)
+    };
   }
 
   protected static String slot(String code, String productId, int quantity, int threshold) {

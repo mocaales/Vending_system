@@ -1,6 +1,6 @@
 # Backend
 
-**Status:** načrtovano (M0). Vsaka komponenta ima svoj `Dockerfile`, svojo bazo PostgreSQL v Compose in `openapi.yaml` ter se gradi in namešča neodvisno. Datoteka gradnje je po tehnologiji: `pom.xml` (Java), `pyproject.toml` (Python), `package.json` (Node).
+**Status:** implementirano. Gateway izdaja in preverja JWT; Machine, Monitoring in Sales ga preverijo pri vsaki operaterski zahtevi, Product in Inventory še ne (#134). Vsaka komponenta ima svoj `Dockerfile`, svojo bazo PostgreSQL v Compose in `openapi.yaml` ter se gradi in namešča neodvisno. Datoteka gradnje je po tehnologiji: `pom.xml` (Java), `pyproject.toml` (Python), `package.json` (Node).
 
 | Pot | Vsebina | Tehnologija | Lastnik |
 |---|---|---|---|
@@ -69,20 +69,41 @@ Ustvari svoj avtomat in izdelek z enoličnim imenom, zato se lahko zažene večk
 
 ## Demo scenariji
 
-Scenariji prodaje in zaloge iz [docs/02 Demonstracija](../docs/02-razdelitev-dela.md#demonstracija), samo prek gatewaya. Vsak ustvari svoj avtomat (predal A1) in izdelek z imenom `Demo <id>`, zato se lahko zažene večkrat; zapisi ostanejo in so vidni v Web UI (Zaloga, Premiki, Izdelki).
+Scenariji iz [docs/02 Demonstracija](../docs/02-razdelitev-dela.md#demonstracija), samo prek gatewaya (prodaja, zaloga, monitoring, varnost). Vsak ustvari svoj avtomat (predal A1) in izdelek z imenom `Demo <id>`, zato se lahko zažene večkrat; zapisi ostanejo in so vidni v Web UI (Zaloga, Premiki, Izdelki).
 
 ```bash
-set -a; . ./.env; set +a
-python backend/demo_scenarios.py                        # vsi štirje po vrsti (okoli 40 s)
-python backend/demo_scenarios.py inventory-down         # samo izbrani
+set -a; . ./.env; set +a                                # potreben tudi JWT_SECRET
+python backend/demo_scenarios.py                        # varni scenariji po vrsti
+python backend/demo_scenarios.py temperature            # samo izbrani
+python backend/demo_scenarios.py --help                 # seznam imen
+python backend/demo_scenarios.py --all                  # vsi, tudi moteči
 ```
+
+Varni scenariji (brez posega v zabojnike): `refill`, `repeated-sale`, `archive-reconciliation`, `temperature`, `offline`, `foreign-key`, `retire-with-stock`, `jwt`.
+
+Moteči scenariji (`inventory-down`, `smtp-outage`, `redeploy`) se poženejo samo po imenu ali z `--all`. Zabojnik vedno povrnejo (`docker compose`).
 
 | Scenarij | Koraki | Dokaz |
 |---|---|---|
 | `refill` | avtomat, izdelek, polnitev 5 kosov, ista polnitev še enkrat | 201 in 200, zaloga ostane 5, en premik `REFILL` |
 | `repeated-sale` | prodaja, ista prodaja (isti `saleId`), isti `saleId` z drugo vsebino | 201, 200, 409 `SALE_ID_CONFLICT`; ena prodaja, en premik `SALE` |
-| `inventory-down` | prodaja, takoj `docker compose stop inventory-service`, nova prodaja, ponoven zagon | `PENDING`, nova prodaja 503 (nič se ne shrani), po zagonu `APPLIED` |
 | `archive-reconciliation` | prodaja 5 kosov ob zalogi 2, arhiviranje izdelka, uskladitev, arhiviranje | `NEEDS_RECONCILIATION`, 409 `PRODUCT_HAS_OPEN_RECONCILIATION`, `RESOLVED`, 204 |
+| `temperature` | dve visoki meritvi | alarm `TEMPERATURE_HIGH` in e-pošta v Mailpit |
+| `offline` | ni meritev | alarm `OFFLINE`; nova meritev ga samodejno razreši |
+| `foreign-key` | ključ avtomata A na avtomatu B | 403 `MACHINE_KEY_MISMATCH` |
+| `retire-with-stock` | umik avtomata z zalogo | 409; po praznjenju 204 |
+| `jwt` | popačen podpis, potekel žeton, neposreden klic storitve | 401 `TOKEN_INVALID`; 401 `TOKEN_EXPIRED`; brez JWT 401, z JWT 200 |
+| `inventory-down` (moteč) | prodaja, takoj `docker compose stop inventory-service`, nova prodaja, ponoven zagon | `PENDING`, nova prodaja 503 (nič se ne shrani), po zagonu `APPLIED` |
+| `smtp-outage` (moteč) | Mailpit ustavljen med alarmom, nato ponoven zagon | obvestilo `PENDING`, po zagonu `SENT` |
+| `redeploy` (moteč) | ponovni zagon sales-service med klici prek gatewaya | klici se po ponovnem zagonu nadaljujejo |
+
+Ročno preverjanje JWT:
+
+1. V DevTools → Application → Session Storage skopiraj `accessToken`.
+2. Srednji del (payload) dekodiraj (jwt.io ali base64) in preveri `sub`, `name`, `email`, `tokenVersion`, `iat`, `exp` (8 h).
+3. Toast: v sessionStorage spremeni `accessToken`, osveži seznam. Prikaže se „Prijava ni več veljavna. Prijavite se znova.“ in prijava poteka brez ponovnega nalaganja strani.
+
+Pregled v brskalniku: Web UI http://localhost:5173, Mailpit http://localhost:8025.
 
 Pričakovani izpis (imena in sekunde se razlikujejo):
 

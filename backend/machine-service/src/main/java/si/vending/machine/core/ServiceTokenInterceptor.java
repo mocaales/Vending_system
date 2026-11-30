@@ -32,8 +32,10 @@ public class ServiceTokenInterceptor implements HandlerInterceptor {
           "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
 
   private final Map<String, String> tokens;
+  private final OperatorJwtVerifier verifier;
 
-  public ServiceTokenInterceptor(ServiceTokens tokens) {
+  public ServiceTokenInterceptor(ServiceTokens tokens, OperatorJwtVerifier verifier) {
+    this.verifier = verifier;
     this.tokens = tokens.serviceTokens();
   }
 
@@ -79,8 +81,7 @@ public class ServiceTokenInterceptor implements HandlerInterceptor {
    * headers sent (even if one is blank), one header sent more than once or as a comma-joined list,
    * or a non-blank value that is not a canonical UUID. A single blank header counts as absent.
    */
-  private static CallerIdentity gatewayIdentity(
-      HttpServletRequest request, AllowedCallers allowed) {
+  private CallerIdentity gatewayIdentity(HttpServletRequest request, AllowedCallers allowed) {
     List<String> operators = values(request, OPERATOR_HEADER, true);
     List<String> machines = values(request, MACHINE_HEADER, true);
     if (!operators.isEmpty() && !machines.isEmpty()) {
@@ -89,6 +90,11 @@ public class ServiceTokenInterceptor implements HandlerInterceptor {
     UUID operator = single(operators);
     UUID machine = single(machines);
     if (operator != null) {
+      List<String> authorization = values(request, "Authorization", false);
+      if (authorization.size() != 1) throw unauthenticated("Missing or ambiguous authorization.");
+      UUID subject = verifier.verify(authorization.getFirst());
+      if (!subject.equals(operator))
+        throw new ApiException(HttpStatus.UNAUTHORIZED, "TOKEN_INVALID", "Invalid token.");
       return new CallerIdentity(
           GATEWAY, CallerIdentity.Kind.OPERATOR, requireKind(operator, allowed.operator()));
     }

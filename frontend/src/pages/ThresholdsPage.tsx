@@ -1,47 +1,29 @@
 import { useEffect, useState, FormEvent } from "react";
 import { useParams, Link } from "react-router-dom";
-import { GatewayError } from "../api/client";
+import { GatewayError, thresholdsApi, ThresholdsOut } from "../api/client";
 import { getErrorMessage } from "../api/errors";
-
-const apiUrl = () => import.meta.env.VITE_API_URL ?? "";
-const getToken = () => sessionStorage.getItem("accessToken");
-
-const req = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
-  const res = await fetch(`${apiUrl()}${path}`, {
-    method,
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${getToken() ?? ""}`,
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 204) return undefined as T;
-  const data = await res.json();
-  if (!res.ok) throw new GatewayError(res.status, data);
-  return data as T;
-};
-
-interface Thresholds {
-  maxTempC: string;
-  resetTempC: string;
-  consecutiveReadings: number;
-  doorOpenMaxSeconds: number;
-  noDataMaxSeconds: number;
-  isDefault?: boolean;
-}
 
 export default function ThresholdsPage() {
   const { id } = useParams<{ id: string }>();
-  const [thresholds, setThresholds] = useState<Thresholds | null>(null);
+  const [thresholds, setThresholds] = useState<ThresholdsOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [fields, setFields] = useState<Record<string, string>>({});
 
   const load = () => {
     if (!id) return;
-    req<Thresholds>("GET", `/api/v1/thresholds/${id}`)
+    thresholdsApi
+      .get(id)
       .then(setThresholds)
-      .catch(() => setError("Napaka pri nalaganju."))
+      .catch((err) =>
+        setError(
+          err instanceof GatewayError && err.status === 404
+            ? "Avtomat ni najden."
+            : "Napaka pri nalaganju.",
+        ),
+      )
       .finally(() => setLoading(false));
   };
 
@@ -53,41 +35,79 @@ export default function ThresholdsPage() {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     setError(null);
-    setSuccess(false);
+    setSuccess(null);
+    setBusy(true);
+    setFields({});
     try {
-      await req("PUT", `/api/v1/thresholds/${id}`, {
-        maxTempC: fd.get("maxTempC"),
-        resetTempC: fd.get("resetTempC"),
+      await thresholdsApi.put(id!, {
+        maxTempC: String(fd.get("maxTempC")),
+        resetTempC: String(fd.get("resetTempC")),
         consecutiveReadings: parseInt(fd.get("consecutiveReadings") as string),
         doorOpenMaxSeconds: parseInt(fd.get("doorOpenMaxSeconds") as string),
         noDataMaxSeconds: parseInt(fd.get("noDataMaxSeconds") as string),
       });
-      setSuccess(true);
+      setSuccess("Pragovi so shranjeni.");
       load();
     } catch (err) {
-      setError(err instanceof GatewayError ? getErrorMessage(err.body.code) : "Napaka.");
+      if (err instanceof GatewayError && err.status === 422 && err.body.details?.length) {
+        const errors: Record<string, string> = {};
+        for (const detail of err.body.details)
+          errors[detail.field] =
+            detail.field === "resetTempC"
+              ? "Temperatura ponastavitve mora biti nižja od najvišje temperature."
+              : "Neveljavna vrednost.";
+        setFields(errors);
+      } else
+        setError(
+          err instanceof GatewayError && err.status === 404
+            ? "Avtomat ni najden."
+            : err instanceof GatewayError
+              ? getErrorMessage(err.body.code)
+              : "Napaka.",
+        );
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleReset = async () => {
     if (!confirm("Ponastavi na privzete vrednosti?")) return;
+    setBusy(true);
+    setError(null);
+    setFields({});
+    setSuccess(null);
     try {
-      await req("DELETE", `/api/v1/thresholds/${id}`);
+      await thresholdsApi.reset(id!);
+      setSuccess("Pragovi so ponastavljeni na privzete.");
       load();
     } catch (err) {
       setError(err instanceof GatewayError ? getErrorMessage(err.body.code) : "Napaka.");
+    } finally {
+      setBusy(false);
     }
   };
 
   if (loading) return <p>Nalagam...</p>;
 
   return (
-    <div style={{ maxWidth: 500, margin: "0 auto", padding: 24 }}>
-      <Link to={`/machines/${id}`}>← Nazaj</Link>
-      <h1>Pragovi alarmov</h1>
-      {thresholds?.isDefault && <p style={{ color: "#888" }}>Privzete vrednosti</p>}
-      {error && <p style={{ color: "red" }}>{error}</p>}
-      {success && <p style={{ color: "green" }}>Pragovi so bili shranjeni.</p>}
+    <div className="page" style={{ maxWidth: 560 }}>
+      <div className="page-header">
+        <h1>Pragovi alarmov</h1>
+        <nav className="nav">
+          <Link to={`/machines/${id}`}>← Nazaj</Link>
+        </nav>
+      </div>
+      {thresholds?.isDefault && <p style={{ color: "#888" }}>Uporabljene so privzete vrednosti.</p>}
+      {error && (
+        <p role="alert" style={{ color: "red" }}>
+          {error}
+        </p>
+      )}
+      {success && (
+        <p role="status" style={{ color: "green" }}>
+          {success}
+        </p>
+      )}
 
       {thresholds && (
         <form onSubmit={handleSubmit}>
@@ -111,12 +131,42 @@ export default function ThresholdsPage() {
             },
           ].map((f) => (
             <div key={f.name} style={{ marginBottom: 12 }}>
-              <label>{f.label}: </label>
-              <input name={f.name} defaultValue={f.value} required style={{ width: 120 }} />
+              <label htmlFor={f.name}>{f.label}: </label>
+              <input
+                id={f.name}
+                name={f.name}
+                type="number"
+                step={f.name.endsWith("TempC") ? "0.1" : 1}
+                min={f.name.endsWith("TempC") ? undefined : 1}
+                max={
+                  f.name === "consecutiveReadings"
+                    ? 100
+                    : f.name.endsWith("TempC")
+                      ? undefined
+                      : 86400
+                }
+                defaultValue={f.value}
+                required
+                style={{ width: 120 }}
+                aria-invalid={!!fields[f.name]}
+                aria-describedby={fields[f.name] ? `${f.name}-error` : undefined}
+              />
+              {fields[f.name] && (
+                <p id={`${f.name}-error`} role="alert">
+                  {fields[f.name]}
+                </p>
+              )}
             </div>
           ))}
-          <button type="submit">Shrani</button>
-          <button type="button" onClick={handleReset} style={{ marginLeft: 8, color: "red" }}>
+          <button type="submit" disabled={busy}>
+            Shrani
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleReset}
+            style={{ marginLeft: 8, color: "red" }}
+          >
             Ponastavi
           </button>
         </form>

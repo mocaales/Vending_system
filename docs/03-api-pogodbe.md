@@ -8,7 +8,7 @@ Referenca končnih točk. Izhodišče za obseg: [skupina_10.pdf](skupina_10.pdf)
 |---|---|
 | Poti | storitve `/v1/...`; gateway `/api/v1/...` (pot storitve z dodano predpono `/api`). Tabele spodaj navajajo pot storitve; drugačna pot gatewaya je v opombi. |
 | Kdo kliče | `OPERATOR` (JWT gatewaya), `MACHINE` (`X-Machine-Key`), `PUBLIC` (brez prijave), ali ime storitve (`X-Service-Token`); `frontend-api` je modul gatewaya in uporablja `GATEWAY_SERVICE_TOKEN` |
-| Glave | `X-Trace-Id` povsod; `Authorization: Bearer <accessToken>` za `OPERATOR`; gateway doda `X-Operator-Id` ali `X-Machine-Id` in odstrani enake glave odjemalca; operaterski klic storitvi gre vedno skupaj z gatewayevim `X-Service-Token` (`X-Operator-Id` brez njega zavrne 401, s tujim žetonom storitev pa 403 `CALLER_NOT_ALLOWED`) |
+| Glave | `X-Trace-Id` povsod; `Authorization: Bearer <accessToken>` za `OPERATOR`; gateway odstrani identitetne glave odjemalca, nato doda `X-Operator-Id` in svoj `X-Service-Token` ter nespremenjen `Authorization` posreduje storitvi. Storitev preveri JWT; manjkajoč ali neveljaven JWT pri operaterskem klicu vrne 401. |
 | Tipi | ID-ji so UUID, `slotCode` je niz (npr. `"A1"`); denar in temperature decimalni niz (`"2.50"`); časi ISO-8601 UTC s `Z`; datumi `YYYY-MM-DD` (UTC; `expiryDate` je lokalni datum Europe/Ljubljana, [01 §6.4](01-arhitektura.md#64-predal-in-polnitev)); enumi `UPPER_SNAKE` |
 | Zahteve | neznana polja: 422; omejitve polj so navedene samo pri modelu |
 | Seznami | `limit` (privzeto 50, največ 200), `offset`; odgovor `{items, total, limit, offset}` |
@@ -17,6 +17,8 @@ Referenca končnih točk. Izhodišče za obseg: [skupina_10.pdf](skupina_10.pdf)
 | Zdravje | `/health/live`, `/health/ready` v vseh komponentah (v storitvah interno); niso v OpenAPI |
 
 Gateway zavrne vse poti, ki niso naštete. Ključ avtomata velja samo za `POST /api/v1/device/sales` in `POST /api/v1/device/measurements`; operaterski poti `/api/v1/sales` in `/api/v1/measurements` teh dveh POST klicev ne izpostavljata. Prehodno usmerjanje velja samo za vrstice s klicateljem `OPERATOR`; vrstic z imenom storitve ali opombo "interno" gateway nikoli ne usmeri.
+
+JWT je potreben samo pri operaterski zahtevi, ki jo gateway pošlje poslovni storitvi. Klici med storitvami brez operaterja, naprave in javne poti ga ne uporabljajo. Gateway in poslovne storitve uporabljajo isti `JWT_SECRET`; preklic (`tokenVersion`) in stanje računa preverja samo gateway.
 
 Tabele navajajo samo uspešen odgovor in napake, specifične za pot. Poleg njih povsod veljajo še 400, 500, 503, 504; 401 in 403, kadar pot ni `PUBLIC`; 422 `VALIDATION_ERROR`, kadar obstaja telo ali parameter.
 
@@ -35,7 +37,9 @@ Telo napake: `message` je kratko angleško besedilo, UI preslika `code` v sloven
 | HTTP | Kode | Kdaj |
 |---|---|---|
 | 400 | `BAD_REQUEST` | neberljiv JSON, napačen parameter ali UUID |
-| 401 | `UNAUTHENTICATED` | manjka ali je neveljaven ali preklican žeton ali ključ |
+| 401 | `UNAUTHENTICATED` | manjka glava `Authorization`, notranji žeton ali ključ avtomata |
+| 401 | `TOKEN_EXPIRED` | JWT je potekel (`exp` je v preteklosti) |
+| 401 | `TOKEN_INVALID` | JWT ima neveljaven podpis ali obliko, nepodprt algoritem, manjkajoče zahtevane claime ali `sub`, ki se ne ujema z `X-Operator-Id`; gateway s to kodo označi tudi preklican žeton ali neaktiven račun |
 | 401 | `INVALID_CREDENTIALS` | napačna prijava; enak odgovor za neznan e-naslov, napačno geslo in deaktiviran račun |
 | 403 | `FORBIDDEN`, `MACHINE_KEY_MISMATCH`, `CALLER_NOT_ALLOWED` | napačna vloga; ključ druge naprave; klicatelj ni dovoljen za pot |
 | 404 | `MACHINE_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `SLOT_NOT_FOUND`, `SALE_NOT_FOUND`, `ALERT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `KEY_NOT_FOUND`, `CLOSING_NOT_FOUND`, `OPERATOR_NOT_FOUND`, `NOT_FOUND` | manjkajoč zapis; neznana pot |
@@ -198,7 +202,7 @@ Predal je `(machineId, slot)`, kjer je `slot` = `slotCode`. Prazen predal nima i
 
 ## 9. Gateway in Frontend API (Darko, Frontend)
 
-Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izda žeton `accessToken` (JWT) in ga preverja; prvi operater nastane ob prvem zagonu iz okolja, javne registracije ni, vloga je samo `OPERATOR`. Vsak odsek pogleda ima `status` (`OK`, `STALE`, `UNAVAILABLE`) in `asOf`; odsek, ki ne odgovori, je `null` z `UNAVAILABLE`.
+Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izda žeton `accessToken` (JWT) in preverja podpis, rok, stanje računa ter `token_version`; poslovne storitve pri operaterskih zahtevah preverijo podpis, rok in identiteto. Prvi operater nastane ob prvem zagonu iz okolja, javne registracije ni, vloga je samo `OPERATOR`. Vsak odsek pogleda ima `status` (`OK`, `STALE`, `UNAVAILABLE`) in `asOf`; odsek, ki ne odgovori, je `null` z `UNAVAILABLE`.
 
 | Metoda | Pot | Kdo kliče | Opomba | Odgovor |
 |---|---|---|---|---|
@@ -213,13 +217,13 @@ Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izd
 | PUT | `/api/v1/operators/{id}/password` | OPERATOR | ponastavi geslo drugemu operaterju (sebi: `PUT /auth/password`); cilj mora biti `ACTIVE`; zviša njegov `token_version`, zato njegovi obstoječi žetoni dobijo 401 | 204; 404 `OPERATOR_NOT_FOUND`, 409 `OPERATOR_IS_SELF`, 409 `INVALID_STATE_TRANSITION` (cilj ni `ACTIVE`), 422 |
 | DELETE | `/api/v1/operators/{id}` | OPERATOR | logična deaktivacija in preklic žetonov; ponovitev 204 | 204; 404, 409 `OPERATOR_IS_SELF`, `OPERATOR_LAST_ACTIVE` |
 | GET | `/api/v1/public/machines` | PUBLIC | umaknjeni skriti; `SERVICE` nerazpoložljiv | 200; 429 |
-| GET | `/api/v1/public/machines/{id}/availability` | PUBLIC | brez potekle zaloge in praznih predalov; ob nedosegljivem Inventory `UNAVAILABLE`, ne prazen seznam | 200; 404, 429 |
+| GET | `/api/v1/public/machines/{id}/availability` | PUBLIC | brez potekle zaloge in praznih predalov; predal: `slotCode`, `productId`, `productName` (iz Product; `null`, če Product ne odgovori); ob nedosegljivem Inventory `UNAVAILABLE`, ne prazen seznam | 200; 404, 429 |
 | GET | `/api/v1/operator/dashboard` | OPERATOR | avtomati, aktivni alarmi, današnja prodaja | 200 |
 | GET | `/api/v1/operator/machines/{id}/overview` | OPERATOR | avtomat, status, meritve, pragovi, alarmi, predali | 200; 404 |
 | * | `/api/v1/machines` (z `/{id}/keys`), `/products`, `/categories`, `/inventory`, `/measurements`, `/monitoring`, `/alerts`, `/thresholds`, `/sales` (z `/closings`) | OPERATOR | prehodno usmerjanje; veljajo pravila ciljne točke | kot cilj; 504 |
 | GET | `/health/live`, `/health/ready` | brez | `ready`: dosegljiva baza gatewaya | 200; 503 |
 
-- `LoginIn`: `email` (največ 254), `password` (največ 128). `TokenOut`: `accessToken`, `tokenType` (`Bearer`), `expiresAt`. Žeton velja 8 ur; osvežitve ni.
+- `LoginIn`: `email` (največ 254), `password` (največ 128). `TokenOut`: `accessToken`, `tokenType` (`Bearer`), `expiresAt`. JWT uporablja HS256 in skupni `JWT_SECRET`; payload vsebuje `sub` (kanonični UUID operaterja), `name`, `email`, `tokenVersion`, `iat` in `exp`. Žeton velja 8 ur; osvežitve ni. Gateway preverja tudi `tokenVersion` in stanje računa. Poslovne storitve preverijo podpis, prisotnost `exp`, `iat` in `sub`, veljavnost `exp` ter ujemanje `sub` z `X-Operator-Id`; preklica brez baze operaterjev ne preverjajo.
 - `OperatorIn` (POST): `email` (največ 254, enolično ne glede na velike in male črke), `name` (1–100), `password` (12–128). `OperatorUpdate` (PUT): `email`, `name`. `PasswordIn`: `currentPassword`, `newPassword` (12–128). `PasswordResetIn` (PUT `/operators/{id}/password`): `newPassword` (12–128).
 - `OperatorOut`: `id`, `email`, `name`, `status` (`ACTIVE`, `DEACTIVATED`), `createdAt`, `deactivatedAt?`. Geslo ali njegov zgoščen zapis ni v nobenem odgovoru.
 - Operater: `ACTIVE` → `DEACTIVATED` (končno; e-naslov ostane zaseden). Deaktiviran operater se ne more prijaviti, njegovi žetoni so preklicani. Vsaj en aktiven operater vedno ostane.

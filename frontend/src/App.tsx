@@ -1,4 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Toaster } from "sonner";
+import AccountPage from "./pages/AccountPage";
 import { AuthProvider } from "./auth/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
@@ -6,10 +8,12 @@ import MapPage from "./pages/MapPage";
 import DashboardPage from "./pages/DashboardPage";
 import MachineOverviewPage from "./pages/MachineOverviewPage";
 import MachinesPage from "./pages/MachinesPage";
+import MachineEditPage from "./pages/MachineEditPage";
 import MachineKeysPage from "./pages/MachineKeysPage";
 import OperatorsPage from "./pages/OperatorsPage";
 import ThresholdsPage from "./pages/ThresholdsPage";
 import ClosingsPage from "./pages/ClosingsPage";
+import ReconciliationsPage from "./pages/ReconciliationsPage";
 import ProductsPage from "./pages/ProductsPage";
 import CategoriesPage from "./pages/CategoriesPage";
 import InventoryPage from "./pages/InventoryPage";
@@ -17,9 +21,18 @@ import MovementsPage from "./pages/MovementsPage";
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <BrowserRouter>
+      <AuthProvider>
+        <Toaster position="top-right" richColors closeButton />
         <Routes>
+          <Route
+            path="/account"
+            element={
+              <ProtectedRoute>
+                <AccountPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/map" element={<MapPage />} />
           <Route
@@ -43,6 +56,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <MachineOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/machines/:id/edit"
+            element={
+              <ProtectedRoute>
+                <MachineEditPage />
               </ProtectedRoute>
             }
           />
@@ -75,6 +96,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <ClosingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reconciliations"
+            element={
+              <ProtectedRoute>
+                <ReconciliationsPage />
               </ProtectedRoute>
             }
           />
@@ -112,7 +141,7 @@ export default function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }

@@ -40,6 +40,8 @@ class MachineRetireTest extends MachineApiTest {
             GATEWAY_TOKEN,
             "X-Operator-Id",
             MachineFixtures.OPERATOR_ID,
+            "Authorization",
+            si.vending.machine.core.support.OperatorTokens.bearer(MachineFixtures.OPERATOR_ID),
             "X-Trace-Id",
             "trace-17-abc");
 

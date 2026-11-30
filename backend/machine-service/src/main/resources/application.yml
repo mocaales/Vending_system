@@ -1,3 +1,4 @@
+# Operator JWT verification requires JWT_SECRET from the environment (no default).
 server:
   port: 8000
 

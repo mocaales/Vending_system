@@ -591,8 +591,8 @@ Registracije ni. Prvega operaterja ob prvem zagonu ustvari gateway iz `BOOTSTRAP
 
 1. Web UI pošlje e-naslov in geslo na `POST /api/v1/auth/login`.
 2. Gateway preveri geslo in stanje računa ter vrne podpisan žeton (JWT, velja 8 ur). Neznan e-naslov, napačno geslo in deaktiviran račun dobijo enak odgovor 401.
-3. UI žeton hrani za čas zavihka in ga pošilja v glavi `Authorization`; ob 401 prikaže prijavo.
-4. Gateway ob vsaki operaterski zahtevi preveri žeton in ali je račun še aktiven, nato storitvi posreduje `X-Operator-Id` skupaj s svojim `X-Service-Token`.
+3. UI žeton hrani za čas zavihka in ga pošilja v glavi `Authorization`. Ob 401 za neveljaven ali potekel žeton prikaže toast in uporabnika preusmeri na prijavo.
+4. Gateway ob vsaki operaterski zahtevi preveri podpis, rok, stanje računa in `token_version`, nato storitvi posreduje nespremenjen `Authorization: Bearer <jwt>`, `X-Operator-Id` in svoj `X-Service-Token`. Poslovna storitev sama preveri podpis, rok, `iat` in ujemanje `sub` z `X-Operator-Id`.
 5. Odjava, sprememba lastnega gesla, administrativna ponastavitev gesla drugega operaterja (`PUT /api/v1/operators/{id}/password`) in deaktivacija računa takoj razveljavijo vse žetone tega računa. Operater ne more deaktivirati sebe; vsaj en aktiven račun vedno ostane.
 
 Frontend API kliče storitve vzporedno; vsak odsek pogleda ima `status` (`OK`, `STALE`, `UNAVAILABLE`) in `asOf`. Prazen seznam nikoli ne nadomesti nedosegljive storitve.
@@ -648,11 +648,11 @@ Odjava, sprememba gesla, ponastavitev gesla in deaktivacija povečajo `token_ver
 | Poverilnica | Izda | Preveri |
 |---|---|---|
 | Geslo operaterja | operater; prvi operater iz okolja (`BOOTSTRAP_OPERATOR_PASSWORD`) | gateway; shranjen je samo zgoščen zapis, najmanj 12 znakov |
-| JWT operaterja | gateway ob prijavi, podpisan z `JWT_SECRET` | gateway ob vsaki zahtevi: podpis, rok, aktiven račun |
+| JWT operaterja | gateway ob prijavi, podpisan s HS256 in `JWT_SECRET` | gateway: podpis, rok, aktiven račun in `token_version`; vsaka poslovna storitev pri operaterski zahtevi: podpis, `exp`, `iat` in `sub` = `X-Operator-Id` |
 | Ključ avtomata (`X-Machine-Key`) | Machine ob ustvarjanju avtomata ali novem ključu, prikazan enkrat | gateway prek Machine; Sales in Monitoring preverita še `machineId` |
 | Notranji žeton (`X-Service-Token`) | po en za vsako komponento, ki kliče druge (šest), v okolju | klicana storitev; dovoljeni klicatelji po poti so v [03](03-api-pogodbe.md) |
 
-Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minutah, nato 429), javne (`/api/v1/public/*`), naprave (`/api/v1/device/*`, ključ avtomata) in operaterske (`/api/v1/operator/*`, `/api/v1/auth/*`, `/api/v1/operators` ter prehodne poti, JWT). Glave `X-Operator-Id`, `X-Machine-Id` in `X-Service-Token` odjemalca gateway zavrže. Prehodne poti ne izpostavijo `decrease`, `POST /alerts`, notranjih poti ter zapisov meritev in prodaj. Vsaka komponenta pozna samo geslo svoje baze. Zunaj velja HTTPS, lokalno HTTP. Skrivnosti so samo v okolju, ne v kodi in ne v dnevnikih. Notranji žetoni so skupni po klicatelju (en žeton na storitev), zato bi se storitev, ki pozna `GATEWAY_SERVICE_TOKEN`, lahko izdala za operaterja; sprejeto za obseg projekta, ker poslovne storitve niso dosegljive zunaj omrežja Compose. Umik avtomata preveri zalogo v Inventory pred zapisom, zato lahko sočasna polnitev med preverjanjem in umikom pusti zalogo na umaknjenem avtomatu (znana medstoritvena tekma, sprejeto).
+Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minutah, nato 429), javne (`/api/v1/public/*`), naprave (`/api/v1/device/*`, ključ avtomata) in operaterske (`/api/v1/operator/*`, `/api/v1/auth/*`, `/api/v1/operators` ter prehodne poti, JWT). Glave `X-Operator-Id`, `X-Machine-Id` in `X-Service-Token` odjemalca gateway zavrže. Prehodne poti ne izpostavijo `decrease`, `POST /alerts`, notranjih poti ter zapisov meritev in prodaj. JWT je podpisan s skupnim `JWT_SECRET`, ki je na voljo gatewayu in poslovnim storitvam; zato imetnik te skrivnosti lahko ustvari veljaven JWT. `token_version` in stanje računa preverja samo gateway, zato poslovna storitev sama ne zazna preklica do izteka žetona. Klici med storitvami brez operaterja, naprave in javne poti JWT ne uporabljajo. Vsaka komponenta pozna samo geslo svoje baze. Zunaj velja HTTPS, lokalno HTTP. Skrivnosti so samo v okolju, ne v kodi in ne v dnevnikih. Umik avtomata preveri zalogo v Inventory pred zapisom, zato lahko sočasna polnitev med preverjanjem in umikom pusti zalogo na umaknjenem avtomatu (znana medstoritvena tekma, sprejeto).
 
 ## 8. Skupne konvencije
 
@@ -734,7 +734,7 @@ Testi baze tečejo na Postgresu v Testcontainers. Zagon celote: §10.
 | Spremenljivka v `.env` | Prejme | Namen |
 |---|---|---|
 | `MACHINE_DB_PASSWORD`, `MONITORING_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `INVENTORY_DB_PASSWORD`, `SALES_DB_PASSWORD`, `GATEWAY_DB_PASSWORD` | baza in njena komponenta | geslo baze |
-| `JWT_SECRET` | gateway | podpis žetonov, vsaj 32 znakov |
+| `JWT_SECRET` | gateway, machine, monitoring, product, inventory, sales | skupen podpis in preverjanje JWT, vsaj 32 znakov |
 | `JWT_TTL_MINUTES` | gateway | veljavnost žetona (privzeto 480) |
 | `BOOTSTRAP_OPERATOR_EMAIL`, `BOOTSTRAP_OPERATOR_PASSWORD` | gateway, `backend/seed.py` | prvi operater |
 | `CORS_ORIGINS` | gateway | izvor Web UI (`http://localhost:5173`) |
@@ -764,6 +764,7 @@ Ukazi: [README](../README.md#lokalni-zagon-načrtovano).
 | Vsaj dvakrat GET, POST, PUT, DELETE na storitev | [03 §11](03-api-pogodbe.md#11-pokritost-metod-pogoj-predmeta) |
 | Vsaka storitev kliče storitev drugega člana | §3 |
 | Vsaj tri ogrodja | Spring Boot, FastAPI, Express (§9) |
+| JWT (možnost A) | §5.3, §7, [03 §1–2](03-api-pogodbe.md#1-konvencije) |
 | Lokalni zagon z delujočimi klici med storitvami | `backend/smoke_test.py`, CI opravilo `smoke` (§10) |
 
 | Vzorec ([microservices.io](https://microservices.io/patterns/)) | Kje |
@@ -773,7 +774,7 @@ Ukazi: [README](../README.md#lokalni-zagon-načrtovano).
 | Database per Service | šest baz, brez skupnih tabel |
 | Transactional Outbox, Polling Publisher | Sales (zmanjšanje), Inventory (`LOW_STOCK`), Monitoring (e-pošta); delavec bere outbox |
 | Idempotent Consumer | prodaja, meritev, polnitev, zmanjšanje po ID-ju, `LOW_STOCK` po `version` |
-| Access Token | JWT operaterja; gateway posreduje `X-Operator-Id` |
+| Access Token | JWT operaterja; gateway ga posreduje, vsaka poslovna storitev preveri podpis, rok in identiteto `sub` |
 | Health Check API | `/health/live`, `/health/ready`, preverjanje zdravja v Compose |
 | Service Registry, Server-side Discovery | ponuja ju Docker: imena zabojnikov v DNS omrežja Compose |
 | Distributed Tracing | `X-Trace-Id` v vseh klicih in dnevnikih (brez zbiralnika sledi) |
