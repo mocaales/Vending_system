@@ -74,7 +74,7 @@ export default function MovementsPage() {
     <div className="page">
       <div className="page-header">
         <h1>Premiki zaloge</h1>
-        <nav>
+        <nav className="nav">
           <Link to="/">← Nadzorna plošča</Link>
           <Link to="/inventory">Zaloga</Link>
         </nav>
@@ -125,32 +125,34 @@ export default function MovementsPage() {
 
       {error && <div className="alert alert-error">{error}</div>}
 
-      <table>
-        <thead>
-          <tr>
-            <th>Čas</th>
-            <th>Avtomat</th>
-            <th>Predal</th>
-            <th>Vrsta</th>
-            <th>Izdelek</th>
-            <th>Serija</th>
-            <th>Količina</th>
-          </tr>
-        </thead>
-        <tbody>
-          {movements.map((m) => (
-            <tr key={m.id}>
-              <td>{new Date(m.occurredAt).toLocaleString("sl-SI")}</td>
-              <td>{machineName(m.machineId)}</td>
-              <td>{m.slot}</td>
-              <td>{TYPES[m.type]}</td>
-              <td>{productName(m.productId)}</td>
-              <td>{m.batchCode}</td>
-              <td>{m.quantity}</td>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Čas</th>
+              <th>Avtomat</th>
+              <th>Predal</th>
+              <th>Vrsta</th>
+              <th>Izdelek</th>
+              <th>Serija</th>
+              <th>Količina</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {movements.map((m) => (
+              <tr key={m.id}>
+                <td>{new Date(m.occurredAt).toLocaleString("sl-SI")}</td>
+                <td>{machineName(m.machineId)}</td>
+                <td>{m.slot}</td>
+                <td>{TYPES[m.type]}</td>
+                <td>{productName(m.productId)}</td>
+                <td>{m.batchCode}</td>
+                <td>{m.quantity}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {movements.length === 0 && (
         <p style={{ color: "var(--text-secondary)", marginTop: 12 }}>Ni premikov.</p>
       )}

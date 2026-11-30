@@ -1,5 +1,6 @@
 // Gateway error code → Slovenian message
 const ERROR_MESSAGES: Record<string, string> = {
+  NETWORK_ERROR: "Napaka pri povezavi s strežnikom.",
   INVALID_CREDENTIALS: "Napačen e-naslov ali geslo.",
   RATE_LIMITED: "Preveč poskusov prijave. Počakajte in poskusite znova.",
   UNAUTHENTICATED: "Seja je potekla. Prijavite se znova.",
@@ -11,8 +12,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   OPERATOR_IS_SELF: "Te operacije ne morete izvesti nad lastnim računom.",
   OPERATOR_LAST_ACTIVE: "Ne morete deaktivirati zadnjega aktivnega operaterja.",
   MACHINE_NOT_FOUND: "Avtomat ni najden.",
-  MACHINE_RETIRED: "Avtomat je umaknjen.",
-  MACHINE_HAS_STOCK: "Avtomat ima zalogo.",
+  MACHINE_RETIRED: "Avtomat je umaknjen in ga ni mogoče spreminjati.",
+  MACHINE_HAS_STOCK: "Avtomat ima zalogo. Pred umikom izpraznite vse predale.",
+  MACHINE_CODE_TAKEN: "Oznaka avtomata je že zasedena.",
+  KEY_LIMIT_REACHED: "Avtomat ima že 3 aktivne ključe. Prekličite enega, preden dodate novega.",
+  KEY_NOT_FOUND: "Ključ ne obstaja.",
+  INVALID_STATE_TRANSITION: "Ta sprememba stanja ni dovoljena.",
   PRODUCT_NOT_FOUND: "Izdelek ni najden.",
   PRODUCT_ARCHIVED: "Izdelek je arhiviran, zato ga ni mogoče urejati ali polniti.",
   PRODUCT_HAS_OPEN_RECONCILIATION:
@@ -26,6 +31,15 @@ const ERROR_MESSAGES: Record<string, string> = {
   SLOT_HAS_OTHER_BATCH:
     "V predalu je druga serija. Predal najprej izpraznite ali uporabite isto serijo.",
   REFILL_ID_CONFLICT: "Ta polnitev je že zabeležena z drugimi podatki.",
+  ALERT_NOT_ACTIVE: "Alarm ni več aktiven.",
+  ALERT_TYPE_NOT_RESOLVABLE: "Alarma nizke zaloge ni mogoče razrešiti ročno.",
+  ALERT_NOT_FOUND: "Alarm ne obstaja.",
+  CLOSING_EXISTS: "Zaključek za ta dan in avtomat že obstaja.",
+  CLOSING_CONFIRMED: "Potrjenega zaključka ni mogoče spreminjati ali brisati.",
+  CLOSING_HAS_OPEN_RECONCILIATION:
+    "Zaključek ima odprte uskladitve. Najprej jih zaprite na zaslonu Uskladitve.",
+  CLOSING_NOT_FOUND: "Zaključek ne obstaja.",
+  SALE_NOT_FOUND: "Prodaja ne obstaja.",
   DEPENDENCY_UNAVAILABLE: "Storitev trenutno ni dosegljiva.",
   UPSTREAM_TIMEOUT: "Storitev se ne odziva.",
   INTERNAL_ERROR: "Prišlo je do napake na strežniku.",

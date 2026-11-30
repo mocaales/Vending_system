@@ -1,92 +1,229 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { operatorViewsApi, MachineOverviewOut } from "../api/client";
-import { GatewayError } from "../api/client";
+import { operatorViewsApi, MachineOverviewOut, GatewayError } from "../api/client";
+import { useProductNames } from "../api/useProductNames";
+import AlertTable from "../components/AlertTable";
+import NavBar from "../components/NavBar";
+import SectionCard from "../components/SectionCard";
+import { formatDateTime, machineStatusLabel, shortId } from "../format";
 
-const SectionStatus = ({ status }: { status: string }) => {
-  const color = status === "OK" ? "green" : status === "STALE" ? "orange" : "red";
-  return <span style={{ color, marginLeft: 8, fontSize: 12 }}>[{status}]</span>;
-};
-
-const Section = ({
-  title,
-  status,
-  children,
-}: {
-  title: string;
-  status: string;
-  children: React.ReactNode;
-}) => (
-  <div style={{ border: "1px solid #ccc", borderRadius: 8, padding: 16, marginBottom: 16 }}>
-    <h2>
-      {title}
-      <SectionStatus status={status} />
-    </h2>
-    {status === "UNAVAILABLE" ? <p style={{ color: "red" }}>Ni dosegljivo</p> : children}
-  </div>
-);
+const REACHABILITY = { ONLINE: "Dosegljiv", OFFLINE: "Brez povezave", UNKNOWN: "Še ni meritev" };
+const door = (s: "OPEN" | "CLOSED") => (s === "OPEN" ? "Odprta" : "Zaprta");
+const ljubljanaToday = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Ljubljana" }).format(new Date());
 
 export default function MachineOverviewPage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<MachineOverviewOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const seq = useRef(0);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!id) return;
+    const mine = ++seq.current;
     operatorViewsApi
       .machineOverview(id)
-      .then(setData)
-      .catch((err) => {
-        if (err instanceof GatewayError && err.status === 404) {
-          setError("Avtomat ni najden.");
-        } else {
-          setError("Napaka pri nalaganju podatkov.");
-        }
+      .then((d) => {
+        if (mine !== seq.current) return;
+        setData(d);
+        setError(null);
       })
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (mine !== seq.current) return;
+        setError(
+          err instanceof GatewayError && err.status === 404
+            ? "Avtomat ni najden."
+            : "Pregleda ni bilo mogoče naložiti.",
+        );
+      })
+      .finally(() => {
+        if (mine === seq.current) setLoading(false);
+      });
   }, [id]);
 
-  if (loading) return <p>Nalagam...</p>;
-  if (error) return <p style={{ color: "red" }}>{error}</p>;
-  if (!data) return null;
+  useEffect(load, [load]);
 
-  const machine = data.machine.data as { name?: string; status?: string } | null;
+  const productNames = useProductNames(
+    (data?.inventory.data?.items ?? []).flatMap((s) => (s.productId ? [s.productId] : [])),
+  );
+
+  const today = ljubljanaToday();
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: 24 }}>
-      <Link to="/machines">← Nazaj</Link>
-      <Link to={`/machines/${id}/thresholds`} style={{ marginLeft: 16 }}>
-        Pragovi alarmov
-      </Link>
-      <h1>
-        {machine?.name ?? "Avtomat"}
-        <SectionStatus status={data.machine.status} />
-      </h1>
+    <div className="page">
+      <NavBar title="Pregled avtomata" />
+      {loading && <p>Nalagam …</p>}
+      {error && (
+        <div role="alert" className="alert alert-error">
+          {error} {error !== "Avtomat ni najden." && <button onClick={load}>Poskusi znova</button>}
+        </div>
+      )}
+      <p className="actions" style={{ marginBottom: 16 }}>
+        <Link to="/machines">Nazaj na avtomate</Link>
+        <Link to={`/machines/${id}/keys`}>Ključi</Link>
+        <Link to={`/machines/${id}/thresholds`}>Pragovi alarmov</Link>
+      </p>
+      {data && (
+        <>
+          <SectionCard title="Avtomat" section={data.machine}>
+            {(m) => (
+              <div>
+                <h3>{m.name}</h3>
+                <p>{m.address}</p>
+                <p>Stanje: {machineStatusLabel(m.status)}</p>
+                <p>Predali: {m.slots.map((s) => s.slotCode).join(", ")}</p>
+              </div>
+            )}
+          </SectionCard>
 
-      <Section title="Stanje" status={data.monitoring.status}>
-        <pre style={{ fontSize: 12 }}>{JSON.stringify(data.monitoring.data, null, 2)}</pre>
-      </Section>
+          <SectionCard title="Stanje" section={data.monitoring}>
+            {(s) => (
+              <div>
+                <p>{REACHABILITY[s.reachability]}</p>
+                {s.lastMeasurement && (
+                  <p>
+                    Zadnja meritev: {formatDateTime(s.lastMeasurement.observedAt)} ·{" "}
+                    {s.lastMeasurement.temperatureC} °C · vrata {door(s.lastMeasurement.doorState)}
+                  </p>
+                )}
+              </div>
+            )}
+          </SectionCard>
 
-      <Section title="Pragovi" status={data.thresholds.status}>
-        <pre style={{ fontSize: 12 }}>{JSON.stringify(data.thresholds.data, null, 2)}</pre>
-      </Section>
+          <SectionCard title="Meritve (zadnja ura)" section={data.measurements}>
+            {(d) =>
+              d.items.length === 0 ? (
+                <p>V zadnji uri ni meritev.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Čas</th>
+                        <th>Temperatura</th>
+                        <th>Vrata</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...d.items]
+                        .reverse()
+                        .slice(0, 20)
+                        .map((m) => (
+                          <tr key={m.measurementId}>
+                            <td>{formatDateTime(m.observedAt)}</td>
+                            <td>{m.temperatureC} °C</td>
+                            <td>{door(m.doorState)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            }
+          </SectionCard>
 
-      <Section title="Alarmi" status={data.alarms.status}>
-        {data.alarms.data?.items.length === 0 ? (
-          <p>Ni aktivnih alarmov.</p>
-        ) : (
-          <pre style={{ fontSize: 12 }}>{JSON.stringify(data.alarms.data, null, 2)}</pre>
-        )}
-      </Section>
+          <SectionCard title="Pragovi" section={data.thresholds}>
+            {(t) => (
+              <div>
+                <div className="table-wrap">
+                  <table className="kv-table">
+                    <tbody>
+                      <tr>
+                        <th>Najvišja temperatura (°C)</th>
+                        <td>{t.maxTempC}</td>
+                      </tr>
+                      <tr>
+                        <th>Ponastavitev (°C)</th>
+                        <td>{t.resetTempC}</td>
+                      </tr>
+                      <tr>
+                        <th>Zaporednih meritev</th>
+                        <td>{t.consecutiveReadings}</td>
+                      </tr>
+                      <tr>
+                        <th>Odprta vrata (s)</th>
+                        <td>{t.doorOpenMaxSeconds}</td>
+                      </tr>
+                      <tr>
+                        <th>Brez podatkov (s)</th>
+                        <td>{t.noDataMaxSeconds}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                {t.isDefault && (
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    Uporabljene so privzete vrednosti.
+                  </p>
+                )}
+                <Link to={`/machines/${id}/thresholds`}>Uredi pragove</Link>
+              </div>
+            )}
+          </SectionCard>
 
-      <Section title="Zaloga" status={data.inventory.status}>
-        {data.inventory.data?.items.length === 0 ? (
-          <p>Ni zalog.</p>
-        ) : (
-          <pre style={{ fontSize: 12 }}>{JSON.stringify(data.inventory.data, null, 2)}</pre>
-        )}
-      </Section>
+          <SectionCard title="Alarmi" section={data.alarms}>
+            {(d) => <AlertTable alerts={d.items} onChanged={load} />}
+          </SectionCard>
+
+          <SectionCard title="Zaloga" section={data.inventory}>
+            {(d) =>
+              d.items.length === 0 ? (
+                <p>Ni zaloge.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Predal</th>
+                        <th>Izdelek</th>
+                        <th>Serija</th>
+                        <th>Rok uporabe</th>
+                        <th>Količina</th>
+                        <th>Prag</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {d.items.map((s) => (
+                        <tr key={s.slot}>
+                          <td>{s.slot}</td>
+                          {s.productId ? (
+                            <>
+                              <td>
+                                {productNames[s.productId] ?? shortId(s.productId)}
+                                {s.quantity <= s.lowStockThreshold && (
+                                  <span className="badge badge-unavailable">nizka zaloga</span>
+                                )}
+                              </td>
+                              <td>{s.batchCode}</td>
+                              <td>
+                                {s.expiryDate}
+                                {s.expiryDate && s.expiryDate < today && (
+                                  <span className="badge badge-unavailable">poteklo</span>
+                                )}
+                              </td>
+                              <td>{s.quantity}</td>
+                              <td>{s.lowStockThreshold}</td>
+                            </>
+                          ) : (
+                            <>
+                              <td>prazen</td>
+                              <td />
+                              <td />
+                              <td>{s.quantity}</td>
+                              <td>{s.lowStockThreshold}</td>
+                            </>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            }
+          </SectionCard>
+        </>
+      )}
     </div>
   );
 }

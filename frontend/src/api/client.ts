@@ -1,3 +1,10 @@
+import type { components as Gw } from "./generated/gateway";
+import type { components as Machine } from "./generated/machine";
+import type { components as Monitoring } from "./generated/monitoring";
+import type { components as Product } from "./generated/product";
+import type { components as Inventory } from "./generated/inventory";
+import type { components as Sales } from "./generated/sales";
+
 const apiUrl = () => import.meta.env.VITE_API_URL ?? "";
 
 export interface ApiError {
@@ -11,12 +18,23 @@ export class GatewayError extends Error {
   constructor(
     public readonly status: number,
     public readonly body: ApiError,
+    public readonly retryAfter?: number,
   ) {
     super(body.message);
     this.name = "GatewayError";
   }
 }
 
+let unauthorizedHandler = (_code: string) => {
+  void _code;
+};
+export const setUnauthorizedHandler = (handler: (code: string) => void) => {
+  unauthorizedHandler = handler;
+};
+export const clearSession = () => {
+  sessionStorage.removeItem("accessToken");
+  sessionStorage.removeItem("expiresAt");
+};
 const getToken = () => sessionStorage.getItem("accessToken");
 
 const request = async <T>(
@@ -25,47 +43,61 @@ const request = async <T>(
   body?: unknown,
   auth = true,
 ): Promise<T> => {
+  if (auth) {
+    const expiresAt = sessionStorage.getItem("expiresAt");
+    if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+      clearSession();
+      unauthorizedHandler("TOKEN_EXPIRED");
+      throw new GatewayError(401, {
+        code: "TOKEN_EXPIRED",
+        message: "Session expired",
+        traceId: "",
+      });
+    }
+  }
+  const requestToken = auth ? getToken() : null;
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (auth) {
     const token = getToken();
     if (token) headers["authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${apiUrl()}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-
+  let res: Response;
+  try {
+    res = await fetch(`${apiUrl()}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new GatewayError(0, {
+      code: "NETWORK_ERROR",
+      message: "Network unavailable",
+      traceId: "",
+    });
+  }
   if (res.status === 204) return undefined as T;
 
   const data = await res.json().catch(() => ({ code: "INTERNAL_ERROR", message: res.statusText }));
   if (!res.ok) {
     // Auto-logout on expired/revoked token
-    if (res.status === 401 && auth) {
-      sessionStorage.removeItem("accessToken");
-      window.location.href = "/login";
+    if (res.status === 401 && auth && requestToken === getToken()) {
+      clearSession();
+      unauthorizedHandler(data.code ?? "UNAUTHENTICATED");
     }
-    throw new GatewayError(res.status, data as ApiError);
+    const retryAfter = Number(res.headers.get("Retry-After"));
+    throw new GatewayError(
+      res.status,
+      data as ApiError,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+    );
   }
   return data as T;
 };
 
 // Auth
-export interface TokenOut {
-  accessToken: string;
-  tokenType: string;
-  expiresAt: string;
-}
-
-export interface OperatorOut {
-  id: string;
-  email: string;
-  name: string;
-  status: string;
-  createdAt: string;
-  deactivatedAt?: string;
-}
+export type TokenOut = Gw["schemas"]["TokenOut"];
+export type OperatorOut = Gw["schemas"]["OperatorOut"];
 
 export const authApi = {
   login: (email: string, password: string) =>
@@ -80,11 +112,7 @@ export const authApi = {
 };
 
 // Operators
-export interface OperatorIn {
-  email: string;
-  name: string;
-  password: string;
-}
+export type OperatorIn = Gw["schemas"]["OperatorIn"];
 
 export interface PageOut<T> {
   items: T[];
@@ -94,8 +122,11 @@ export interface PageOut<T> {
 }
 
 export const operatorsApi = {
-  list: (status?: string) =>
-    request<PageOut<OperatorOut>>("GET", `/api/v1/operators${status ? `?status=${status}` : ""}`),
+  list: (status?: "ACTIVE" | "DEACTIVATED") =>
+    request<PageOut<OperatorOut>>(
+      "GET",
+      `/api/v1/operators?limit=200${status ? `&status=${status}` : ""}`,
+    ),
   get: (id: string) => request<OperatorOut>("GET", `/api/v1/operators/${id}`),
   create: (data: OperatorIn) => request<OperatorOut>("POST", "/api/v1/operators", data),
   update: (id: string, data: { email: string; name: string }) =>
@@ -106,26 +137,9 @@ export const operatorsApi = {
 };
 
 // Public
-export interface PublicMachine {
-  id: string;
-  name: string;
-  address: string;
-  latitude: number;
-  longitude: number;
-  available: boolean;
-}
-
-export interface PublicSlot {
-  slotCode: string;
-  productId: string;
-}
-
-export interface PublicAvailability {
-  machineId: string;
-  status: "OK" | "UNAVAILABLE";
-  asOf: string;
-  slots: PublicSlot[] | null;
-}
+export type PublicMachine = Gw["schemas"]["PublicMachine"];
+export type PublicSlot = Gw["schemas"]["PublicSlot"];
+export type PublicAvailability = Gw["schemas"]["PublicAvailability"];
 
 export const publicApi = {
   machines: () =>
@@ -151,19 +165,50 @@ export interface Section<T> {
   data: T | null;
 }
 
+export type AlertType = Monitoring["schemas"]["AlertType"];
+export type AlertOut = Monitoring["schemas"]["AlertOut"];
+export type MeasurementOut = Monitoring["schemas"]["MeasurementOut"];
+export type MonitoringStatus = Monitoring["schemas"]["MachineMonitoringStatus"];
+export type ThresholdsOut = Monitoring["schemas"]["ThresholdsOut"];
+export type SlotStock = Inventory["schemas"]["SlotOut"];
+export type Totals = Sales["schemas"]["Totals"];
+export type SalesStatsOut = Sales["schemas"]["SalesStatsOut"];
+export type MachineStatus = Machine["schemas"]["MachineStatus"];
+export type MachineSlot = Machine["schemas"]["SlotOut"];
+export type MachineOut = Machine["schemas"]["MachineOut"];
+export type MachineCreate = Machine["schemas"]["MachineCreate"];
+export type MachineUpdate = Machine["schemas"]["MachineUpdate"];
+export type MachineCreated = Machine["schemas"]["MachineCreated"];
+export type KeyOut = Machine["schemas"]["KeyOut"];
+export type KeyCreated = Machine["schemas"]["KeyCreated"];
+
+// Gateway shema Section ni generična (data je poljuben objekt), zato ostane
+// Section<T> pomožni tip, vsebina odsekov pa je tipizirana iz specifikacij storitev.
 export interface DashboardOut {
-  machines: Section<{ items: unknown[]; total: number }>;
-  alarms: Section<{ items: unknown[]; total: number }>;
-  sales: Section<unknown>;
+  machines: Section<PageOut<MachineOut>>;
+  alarms: Section<PageOut<AlertOut>>;
+  sales: Section<SalesStatsOut>;
 }
 
 export interface MachineOverviewOut {
-  machine: Section<unknown>;
-  monitoring: Section<unknown>;
-  thresholds: Section<unknown>;
-  alarms: Section<{ items: unknown[] }>;
-  inventory: Section<{ items: unknown[] }>;
+  machine: Section<MachineOut>;
+  monitoring: Section<MonitoringStatus>;
+  measurements: Section<PageOut<MeasurementOut>>;
+  thresholds: Section<ThresholdsOut>;
+  alarms: Section<PageOut<AlertOut>>;
+  inventory: Section<PageOut<SlotStock>>;
 }
+
+export const alertsApi = {
+  acknowledge: (id: string) =>
+    request<AlertOut>("PUT", `/api/v1/alerts/${encodeURIComponent(id)}/acknowledgement`),
+  resolve: (id: string, note?: string) =>
+    request<AlertOut>(
+      "PUT",
+      `/api/v1/alerts/${encodeURIComponent(id)}/resolution`,
+      note ? { note } : {},
+    ),
+};
 
 export const operatorViewsApi = {
   dashboard: () => request<DashboardOut>("GET", "/api/v1/operator/dashboard"),
@@ -173,47 +218,30 @@ export const operatorViewsApi = {
 
 // Machines (proxy)
 export const machinesApi = {
-  list: () => request<PageOut<unknown>>("GET", "/api/v1/machines"),
-  get: (id: string) => request<unknown>("GET", `/api/v1/machines/${id}`),
-  create: (data: unknown) => request<unknown>("POST", "/api/v1/machines", data),
-  update: (id: string, data: unknown) => request<unknown>("PUT", `/api/v1/machines/${id}`, data),
+  list: (status?: "RETIRED") =>
+    request<PageOut<MachineOut>>(
+      "GET",
+      `/api/v1/machines?limit=200${status ? `&status=${status}` : ""}`,
+    ),
+  get: (id: string) => request<MachineOut>("GET", `/api/v1/machines/${encodeURIComponent(id)}`),
+  create: (data: MachineCreate) => request<MachineCreated>("POST", "/api/v1/machines", data),
+  update: (id: string, data: MachineUpdate) =>
+    request<MachineOut>("PUT", `/api/v1/machines/${encodeURIComponent(id)}`, data),
   retire: (id: string) => request<void>("DELETE", `/api/v1/machines/${id}`),
-  setStatus: (id: string, status: string) =>
-    request<unknown>("PUT", `/api/v1/machines/${id}/status`, { status }),
-  listKeys: (id: string) => request<unknown>("GET", `/api/v1/machines/${id}/keys`),
+  setStatus: (id: string, status: "ACTIVE" | "SERVICE") =>
+    request<MachineOut>("PUT", `/api/v1/machines/${id}/status`, { status }),
+  listKeys: (id: string) => request<{ items: KeyOut[] }>("GET", `/api/v1/machines/${id}/keys`),
   createKey: (id: string, label?: string) =>
-    request<unknown>("POST", `/api/v1/machines/${id}/keys`, { label }),
+    request<KeyCreated>("POST", `/api/v1/machines/${id}/keys`, label ? { label } : {}),
   deleteKey: (machineId: string, keyId: string) =>
     request<void>("DELETE", `/api/v1/machines/${machineId}/keys/${keyId}`),
 };
 
 // Categories and products (Product, docs/03 §6)
-export interface CategoryIn {
-  name: string;
-  description?: string;
-}
-
-export interface CategoryOut {
-  id: string;
-  name: string;
-  description: string | null;
-}
-
-export interface ProductIn {
-  name: string;
-  categoryId: string;
-  referencePrice: string;
-  currency: string;
-  weightGrams: number;
-  allergens: string[];
-  imageUrl: string;
-}
-
-export interface ProductOut extends ProductIn {
-  id: string;
-  categoryName: string;
-  status: "ACTIVE" | "ARCHIVED";
-}
+export type CategoryIn = Product["schemas"]["CategoryIn"];
+export type CategoryOut = Product["schemas"]["CategoryOut"];
+export type ProductIn = Product["schemas"]["ProductIn"];
+export type ProductOut = Product["schemas"]["ProductOut"];
 
 export const categoriesApi = {
   list: () => request<PageOut<CategoryOut>>("GET", "/api/v1/categories?limit=200"),
@@ -232,67 +260,18 @@ export const productsApi = {
   create: (data: ProductIn) => request<ProductOut>("POST", "/api/v1/products", data),
   update: (id: string, data: ProductIn) =>
     request<ProductOut>("PUT", `/api/v1/products/${id}`, data),
+  get: (id: string) => request<ProductOut>("GET", `/api/v1/products/${encodeURIComponent(id)}`),
   archive: (id: string) => request<void>("DELETE", `/api/v1/products/${id}`),
 };
 
 // Inventory (docs/03 §7)
-// Avtomat s predali, kot ga rabita strani zaloge (machinesApi vrne unknown).
-export interface MachineWithSlots {
-  id: string;
-  name: string;
-  status: string;
-  slots: { slotCode: string; label?: string | null }[];
-}
-
-export interface SlotOut {
-  machineId: string;
-  slot: string;
-  productId: string | null;
-  batchCode: string | null;
-  expiryDate: string | null;
-  quantity: number;
-  lowStockThreshold: number;
-}
-
-export interface SlotSet {
-  productId: string;
-  batchCode: string;
-  expiryDate: string;
-  quantity: number;
-  lowStockThreshold: number;
-}
-
-export interface RefillIn {
-  refillId: string; // isti refillId ne podvoji polnitve
-  machineId: string;
-  slot: string;
-  productId: string;
-  batchCode: string;
-  expiryDate: string;
-  quantity: number;
-}
-
-export type MovementType = "SET" | "REFILL" | "REMOVAL" | "SALE";
-
-export interface MovementOut {
-  id: string;
-  machineId: string;
-  slot: string;
-  type: MovementType;
-  productId: string;
-  batchCode: string | null;
-  quantity: number;
-  saleId: string | null;
-  refillId: string | null;
-  occurredAt: string;
-}
-
-export interface RemovedOut {
-  slot: string;
-  productId: string;
-  batchCode: string | null;
-  quantity: number;
-}
+export type MachineWithSlots = MachineOut;
+export type SlotOut = Inventory["schemas"]["SlotOut"];
+export type SlotSet = Inventory["schemas"]["SlotSet"];
+export type RefillIn = Inventory["schemas"]["RefillIn"];
+export type MovementType = Inventory["schemas"]["MovementType"];
+export type MovementOut = Inventory["schemas"]["MovementOut"];
+export type RemovedOut = Inventory["schemas"]["RemovedOut"];
 
 export const inventoryApi = {
   productSlots: (productId: string) =>
@@ -317,4 +296,54 @@ export const inventoryApi = {
     const params = new URLSearchParams({ ...filters, limit: "200" });
     return request<PageOut<MovementOut>>("GET", `/api/v1/inventory/movements?${params}`);
   },
+};
+
+export type ThresholdsIn = Monitoring["schemas"]["ThresholdsIn"];
+export const thresholdsApi = {
+  get: (id: string) =>
+    request<ThresholdsOut>("GET", `/api/v1/thresholds/${encodeURIComponent(id)}`),
+  put: (id: string, body: ThresholdsIn) =>
+    request<ThresholdsOut>("PUT", `/api/v1/thresholds/${encodeURIComponent(id)}`, body),
+  reset: (id: string) => request<void>("DELETE", `/api/v1/thresholds/${encodeURIComponent(id)}`),
+};
+
+// Sales: reconciliations and daily closings (docs/03 §8)
+export type ReconciliationState = Sales["schemas"]["ReconciliationState"];
+export type SaleOut = Sales["schemas"]["SaleOut"];
+export type ClosingOut = Sales["schemas"]["ClosingOut"];
+
+const qs = (p: Record<string, string | number | undefined>) => {
+  const s = new URLSearchParams(
+    Object.entries(p)
+      .filter(([, v]) => v !== undefined && v !== "")
+      .map(([k, v]) => [k, String(v)]),
+  );
+  return s.toString() ? `?${s}` : "";
+};
+
+export const salesApi = {
+  list: (p: {
+    reconciliation?: ReconciliationState;
+    machineId?: string;
+    limit?: number;
+    offset?: number;
+  }) => request<PageOut<SaleOut>>("GET", `/api/v1/sales${qs(p)}`),
+  reconcile: (saleId: string, body: { resolution: "ADJUSTED" | "WRITTEN_OFF"; note: string }) =>
+    request<SaleOut>("PUT", `/api/v1/sales/${encodeURIComponent(saleId)}/reconciliation`, body),
+  listClosings: (p: {
+    from?: string;
+    to?: string;
+    machineId?: string;
+    status?: "DRAFT" | "CONFIRMED";
+    limit?: number;
+    offset?: number;
+  }) => request<PageOut<ClosingOut>>("GET", `/api/v1/sales/closings${qs(p)}`),
+  createClosing: (body: { date: string; machineId?: string; note?: string }) =>
+    request<ClosingOut>("POST", "/api/v1/sales/closings", body),
+  updateClosing: (id: string, body: { status: "DRAFT" | "CONFIRMED"; note?: string }) =>
+    request<ClosingOut>("PUT", `/api/v1/sales/closings/${encodeURIComponent(id)}`, body),
+  deleteClosing: (id: string) =>
+    request<void>("DELETE", `/api/v1/sales/closings/${encodeURIComponent(id)}`),
+  deleteDraftsOfDay: (date: string) =>
+    request<{ deleted: number }>("DELETE", `/api/v1/sales/closings${qs({ date })}`),
 };

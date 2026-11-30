@@ -68,7 +68,7 @@ export default function ProductsPage() {
     <div className="page">
       <div className="page-header">
         <h1>Izdelki</h1>
-        <nav>
+        <nav className="nav">
           <Link to="/">← Nadzorna plošča</Link>
           <Link to="/categories">Kategorije</Link>
           <button className="primary" onClick={() => setEditing("new")}>
@@ -105,43 +105,45 @@ export default function ProductsPage() {
         </select>
       </form>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Naziv</th>
-            <th>Kategorija</th>
-            <th>Cena</th>
-            <th>Teža</th>
-            <th>Alergeni</th>
-            <th>Dejanja</th>
-          </tr>
-        </thead>
-        <tbody>
-          {products.map((p) => (
-            <tr key={p.id}>
-              <td>{p.name}</td>
-              <td>{p.categoryName}</td>
-              <td>
-                {p.referencePrice} {p.currency}
-              </td>
-              <td>{p.weightGrams} g</td>
-              <td style={{ color: "var(--text-secondary)" }}>{p.allergens.join(", ")}</td>
-              <td>
-                {p.status === "ACTIVE" ? (
-                  <div className="flex-row">
-                    <button onClick={() => setEditing(p)}>Uredi</button>
-                    <button className="danger" onClick={() => handleArchive(p)}>
-                      Arhiviraj
-                    </button>
-                  </div>
-                ) : (
-                  <span className="badge badge-inactive">Arhiviran</span>
-                )}
-              </td>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Naziv</th>
+              <th>Kategorija</th>
+              <th>Cena</th>
+              <th>Teža</th>
+              <th>Alergeni</th>
+              <th>Dejanja</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {products.map((p) => (
+              <tr key={p.id}>
+                <td>{p.name}</td>
+                <td>{p.categoryName}</td>
+                <td>
+                  {p.referencePrice} {p.currency}
+                </td>
+                <td>{p.weightGrams} g</td>
+                <td style={{ color: "var(--text-secondary)" }}>{p.allergens.join(", ")}</td>
+                <td>
+                  {p.status === "ACTIVE" ? (
+                    <div className="flex-row">
+                      <button onClick={() => setEditing(p)}>Uredi</button>
+                      <button className="danger" onClick={() => handleArchive(p)}>
+                        Arhiviraj
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="badge badge-inactive">Arhiviran</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

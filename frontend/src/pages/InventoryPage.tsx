@@ -86,7 +86,7 @@ export default function InventoryPage() {
     <div className="page">
       <div className="page-header">
         <h1>Zaloga</h1>
-        <nav>
+        <nav className="nav">
           <Link to="/">← Nadzorna plošča</Link>
           <Link to="/inventory/movements">Premiki</Link>
         </nav>
@@ -140,59 +140,61 @@ export default function InventoryPage() {
       )}
 
       {machine && (
-        <table>
-          <thead>
-            <tr>
-              <th>Predal</th>
-              <th>Izdelek</th>
-              <th>Serija</th>
-              <th>Rok uporabe</th>
-              <th>Količina</th>
-              <th>Prag</th>
-              <th>Dejanja</th>
-            </tr>
-          </thead>
-          <tbody>
-            {machine.slots.map(({ slotCode }) => {
-              const slot = stock.find((s) => s.slot === slotCode); // brez zapisa: ni nastavljen
-              const filled = Boolean(slot?.productId);
-              return (
-                <tr key={slotCode}>
-                  <td>{slotCode}</td>
-                  <td>
-                    {filled ? productName(slot!.productId) : slot ? "prazen" : "ni nastavljen"}
-                  </td>
-                  <td>{slot?.batchCode}</td>
-                  <td>{slot?.expiryDate}</td>
-                  <td>{slot?.quantity ?? 0}</td>
-                  <td>{slot?.lowStockThreshold}</td>
-                  <td>
-                    <div className="flex-row">
-                      <button onClick={() => setAction({ slot: slotCode, kind: "set" })}>
-                        Nastavi
-                      </button>
-                      {filled && (
-                        <button onClick={() => setAction({ slot: slotCode, kind: "refill" })}>
-                          Napolni
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Predal</th>
+                <th>Izdelek</th>
+                <th>Serija</th>
+                <th>Rok uporabe</th>
+                <th>Količina</th>
+                <th>Prag</th>
+                <th>Dejanja</th>
+              </tr>
+            </thead>
+            <tbody>
+              {machine.slots.map(({ slotCode }) => {
+                const slot = stock.find((s) => s.slot === slotCode); // brez zapisa: ni nastavljen
+                const filled = Boolean(slot?.productId);
+                return (
+                  <tr key={slotCode}>
+                    <td>{slotCode}</td>
+                    <td>
+                      {filled ? productName(slot!.productId) : slot ? "prazen" : "ni nastavljen"}
+                    </td>
+                    <td>{slot?.batchCode}</td>
+                    <td>{slot?.expiryDate}</td>
+                    <td>{slot?.quantity ?? 0}</td>
+                    <td>{slot?.lowStockThreshold}</td>
+                    <td>
+                      <div className="flex-row">
+                        <button onClick={() => setAction({ slot: slotCode, kind: "set" })}>
+                          Nastavi
                         </button>
-                      )}
-                      {slot && (
-                        <button onClick={() => setAction({ slot: slotCode, kind: "threshold" })}>
-                          Prag
-                        </button>
-                      )}
-                      {filled && (
-                        <button className="danger" onClick={() => handleEmpty(slotCode)}>
-                          Izprazni
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                        {filled && (
+                          <button onClick={() => setAction({ slot: slotCode, kind: "refill" })}>
+                            Napolni
+                          </button>
+                        )}
+                        {slot && (
+                          <button onClick={() => setAction({ slot: slotCode, kind: "threshold" })}>
+                            Prag
+                          </button>
+                        )}
+                        {filled && (
+                          <button className="danger" onClick={() => handleEmpty(slotCode)}>
+                            Izprazni
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

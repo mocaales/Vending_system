@@ -36,7 +36,7 @@ export default function CategoriesPage() {
     <div className="page">
       <div className="page-header">
         <h1>Kategorije</h1>
-        <nav>
+        <nav className="nav">
           <Link to="/">← Nadzorna plošča</Link>
           <Link to="/products">Izdelki</Link>
         </nav>
@@ -54,31 +54,33 @@ export default function CategoriesPage() {
 
       {error && <div className="alert alert-error">{error}</div>}
 
-      <table>
-        <thead>
-          <tr>
-            <th>Ime</th>
-            <th>Opis</th>
-            <th>Dejanja</th>
-          </tr>
-        </thead>
-        <tbody>
-          {categories.map((c) => (
-            <tr key={c.id}>
-              <td>{c.name}</td>
-              <td style={{ color: "var(--text-secondary)" }}>{c.description}</td>
-              <td>
-                <div className="flex-row">
-                  <button onClick={() => setEditing(c)}>Uredi</button>
-                  <button className="danger" onClick={() => handleDelete(c)}>
-                    Izbriši
-                  </button>
-                </div>
-              </td>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ime</th>
+              <th>Opis</th>
+              <th>Dejanja</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {categories.map((c) => (
+              <tr key={c.id}>
+                <td>{c.name}</td>
+                <td style={{ color: "var(--text-secondary)" }}>{c.description}</td>
+                <td>
+                  <div className="flex-row">
+                    <button onClick={() => setEditing(c)}>Uredi</button>
+                    <button className="danger" onClick={() => handleDelete(c)}>
+                      Izbriši
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
