@@ -206,7 +206,9 @@ class MachineIdentityHardeningTest extends MachineKeyApiTest {
             "X-Service-Token",
             GATEWAY_TOKEN,
             "X-Operator-Id",
-            OP_ID),
+            OP_ID,
+            "Authorization",
+            si.vending.machine.core.support.OperatorTokens.bearer(OP_ID)),
         403,
         "CALLER_NOT_ALLOWED");
   }

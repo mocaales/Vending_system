@@ -84,7 +84,9 @@ class MeasurementAuthTest extends MonitoringApiTest {
             "X-Service-Token",
             GATEWAY_TOKEN,
             "X-Operator-Id",
-            OPERATOR_ID),
+            OPERATOR_ID,
+            "Authorization",
+            si.vending.monitoring.core.support.OperatorTokens.bearer(OPERATOR_ID)),
         403,
         "CALLER_NOT_ALLOWED");
   }

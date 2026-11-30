@@ -18,7 +18,8 @@ public class OpenApiConfig {
   private static final Map<String, String> SHARED =
       Map.of(
           "400", "BAD_REQUEST: unreadable JSON, bad parameter or malformed UUID.",
-          "401", "UNAUTHENTICATED: missing, invalid or revoked token or key.",
+          "401",
+              "UNAUTHENTICATED: missing or invalid credentials; TOKEN_EXPIRED: expired operator JWT; TOKEN_INVALID: invalid operator JWT.",
           "403", "FORBIDDEN or CALLER_NOT_ALLOWED.",
           "500", "INTERNAL_ERROR.",
           "503", "DEPENDENCY_UNAVAILABLE: a dependency (Product or Inventory) does not answer.",

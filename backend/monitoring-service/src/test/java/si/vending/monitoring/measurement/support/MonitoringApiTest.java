@@ -50,7 +50,14 @@ public abstract class MonitoringApiTest extends AbstractApiTest {
   }
 
   protected static String[] operator() {
-    return new String[] {"X-Service-Token", GATEWAY_TOKEN, "X-Operator-Id", OPERATOR_ID};
+    return new String[] {
+      "X-Service-Token",
+      GATEWAY_TOKEN,
+      "X-Operator-Id",
+      OPERATOR_ID,
+      "Authorization",
+      si.vending.monitoring.core.support.OperatorTokens.bearer(OPERATOR_ID)
+    };
   }
 
   protected static Instant ago(Duration duration) {

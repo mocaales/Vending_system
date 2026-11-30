@@ -35,6 +35,8 @@ tags:
     description: Service-to-service only; never exposed to external clients.
 security:
   - OperatorId: []
+    ServiceToken: []
+    BearerAuth: []
 paths:
   /v1/measurements:
     post:
@@ -105,6 +107,8 @@ paths:
       x-callers: [OPERATOR, frontend-api]
       security:
         - OperatorId: []
+          ServiceToken: []
+          BearerAuth: []
         - ServiceToken: []
       parameters:
         - name: from
@@ -174,6 +178,8 @@ paths:
       x-callers: [OPERATOR, frontend-api]
       security:
         - OperatorId: []
+          ServiceToken: []
+          BearerAuth: []
         - ServiceToken: []
       parameters:
         - $ref: '#/components/parameters/MachineId'
@@ -200,6 +206,8 @@ paths:
       x-callers: [OPERATOR, frontend-api]
       security:
         - OperatorId: []
+          ServiceToken: []
+          BearerAuth: []
         - ServiceToken: []
       parameters:
         - $ref: '#/components/parameters/TraceId'
@@ -417,6 +425,10 @@ paths:
         '504': {$ref: '#/components/responses/UpstreamTimeout'}
 components:
   securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
     OperatorId:
       type: apiKey
       in: header
@@ -464,7 +476,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Unauthenticated:
-      description: '`UNAUTHENTICATED`: missing, invalid or revoked token or key.'
+      description: '`UNAUTHENTICATED`: missing or invalid credentials; `TOKEN_EXPIRED`: expired operator JWT; `TOKEN_INVALID`: invalid operator JWT.'
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}

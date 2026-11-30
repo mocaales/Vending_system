@@ -24,7 +24,14 @@ public abstract class ReconciliationTest extends OutboxTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   protected static String[] otherOperator() {
-    return new String[] {"X-Service-Token", GATEWAY_TOKEN, "X-Operator-Id", OTHER_OPERATOR_ID};
+    return new String[] {
+      "X-Service-Token",
+      GATEWAY_TOKEN,
+      "X-Operator-Id",
+      OTHER_OPERATOR_ID,
+      "Authorization",
+      si.vending.sales.core.support.OperatorTokens.bearer(OTHER_OPERATOR_ID)
+    };
   }
 
   protected Http.Response put(String path, String json, String... headers) {
