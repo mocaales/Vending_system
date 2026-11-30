@@ -45,6 +45,8 @@ Kdo kaj dela in kdaj. Delovanje: [01-arhitektura.md](01-arhitektura.md). Končne
 
 ## Skupna pravila
 
+Za varnost JWT (možnost A) gateway izda HS256 žeton z `sub`, `name`, `email`, `tokenVersion`, `iat` in `exp`. Pri operaterskih zahtevah ga posreduje poslovni storitvi, ki preveri podpis, rok in identiteto. Pogodba in kode napak so v [03 §1–2](03-api-pogodbe.md#1-konvencije); razdelitev izvedbe: gateway #132, Java storitve #133, Python storitve #134, toast v UI #135. Preklic in stanje računa preverja gateway.
+
 | Tema | Pravilo |
 |---|---|
 | Končano je, ko | testi (pytest, JUnit, Vitest; baza v Testcontainers) uspejo, lint (Ruff, Spotless, ESLint) je brez napak, `openapi.yaml` v mapi komponente je enak `/openapi.json` (`backend/export_openapi.py --check`), zabojnik z lastno bazo teče v Compose, `/health/live` in `/health/ready` delujeta, vsaka pot preverja klicatelja, v kodi ni skrivnosti |

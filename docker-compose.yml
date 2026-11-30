@@ -121,6 +121,7 @@ services:
   machine-service:
     build: ./backend/machine-service
     environment:
+      JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
       SPRING_DATASOURCE_URL: jdbc:postgresql://machine-db:5432/machine
       SPRING_DATASOURCE_USERNAME: machine
       SPRING_DATASOURCE_PASSWORD: ${MACHINE_DB_PASSWORD:?Nastavi MACHINE_DB_PASSWORD v .env}
@@ -145,6 +146,7 @@ services:
   monitoring-service:
     build: ./backend/monitoring-service
     environment:
+      JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
       SPRING_DATASOURCE_URL: jdbc:postgresql://monitoring-db:5432/monitoring
       SPRING_DATASOURCE_USERNAME: monitoring
       SPRING_DATASOURCE_PASSWORD: ${MONITORING_DB_PASSWORD:?Nastavi MONITORING_DB_PASSWORD v .env}
@@ -175,6 +177,7 @@ services:
   sales-service:
     build: ./backend/sales-service
     environment:
+      JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
       SPRING_DATASOURCE_URL: jdbc:postgresql://sales-db:5432/sales
       SPRING_DATASOURCE_USERNAME: sales
       SPRING_DATASOURCE_PASSWORD: ${SALES_DB_PASSWORD:?Nastavi SALES_DB_PASSWORD v .env}
@@ -199,6 +202,7 @@ services:
   product-service:
     build: ./backend/product-service
     environment:
+      JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
       DATABASE_URL: postgresql+psycopg://product:${PRODUCT_DB_PASSWORD:?Nastavi PRODUCT_DB_PASSWORD v .env}@product-db:5432/product
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       INVENTORY_SERVICE_TOKEN: ${INVENTORY_SERVICE_TOKEN:?Nastavi INVENTORY_SERVICE_TOKEN v .env}
@@ -223,6 +227,7 @@ services:
   inventory-service:
     build: ./backend/inventory-service
     environment:
+      JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
       DATABASE_URL: postgresql+psycopg://inventory:${INVENTORY_DB_PASSWORD:?Nastavi INVENTORY_DB_PASSWORD v .env}@inventory-db:5432/inventory
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       MACHINE_SERVICE_TOKEN: ${MACHINE_SERVICE_TOKEN:?Nastavi MACHINE_SERVICE_TOKEN v .env}
@@ -254,6 +259,7 @@ services:
       DATABASE_URL: postgresql://gateway:${GATEWAY_DB_PASSWORD:?Nastavi GATEWAY_DB_PASSWORD v .env}@gateway-db:5432/gateway
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
+      VIEW_STALE_MAX_SECONDS: ${VIEW_STALE_MAX_SECONDS:-300}
       BOOTSTRAP_OPERATOR_EMAIL: ${BOOTSTRAP_OPERATOR_EMAIL:-admin@vending.local}
       BOOTSTRAP_OPERATOR_PASSWORD: ${BOOTSTRAP_OPERATOR_PASSWORD:?Nastavi BOOTSTRAP_OPERATOR_PASSWORD v .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
