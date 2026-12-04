@@ -8,9 +8,10 @@ from app.domain.expiry import local_today
 from app.repository.models import Movement
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tests.tokens import OPERATOR_ID, bearer, operator_token
 
-OPERATOR_ID = "3f2b8c1e-7d4a-4c9e-9b1f-0a2d3e4f5a6b"
-OPERATOR = {"X-Service-Token": "gateway-token", "X-Operator-Id": OPERATOR_ID}
+GATEWAY = {"X-Service-Token": "gateway-token", "X-Operator-Id": OPERATOR_ID}
+OPERATOR = GATEWAY | bearer(operator_token())  # gateway posreduje tudi JWT operaterja
 FRONTEND_API = {"X-Service-Token": "gateway-token"}
 MACHINE = {"X-Service-Token": "machine-token"}
 SALES = {"X-Service-Token": "sales-token"}
@@ -45,7 +46,7 @@ def slot_body(product_id, **changes):
     body = {
         "productId": product_id,
         "batchCode": "L2026-11-17",
-        "expiryDate": "2026-12-01",
+        "expiryDate": str(local_today() + timedelta(days=14)),
         "quantity": 8,
         "lowStockThreshold": 2,
     }

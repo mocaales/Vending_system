@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.v1 import categories, products
+from app.core.config import jwt_secret
 from app.core.database import run_migrations
 from app.core.setup import setup_core
 from app.core.trace import setup_logging
@@ -12,6 +13,7 @@ from app.core.trace import setup_logging
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    jwt_secret()  # brez veljavne JWT_SECRET se storitev ne zažene
     run_migrations()  # tabele ustvarijo samo migracije, ob vsakem zagonu
     yield
 

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from testcontainers.community.postgres import PostgresContainer
 from tests.integration.helpers import SERVICE_TOKENS
+from tests.tokens import JWT_SECRET
 
 
 @pytest.fixture(scope="session")
@@ -19,6 +20,7 @@ def client(database_url):
     """Prava aplikacija; ob zagonu (with) se izvedejo migracije."""
     mp = pytest.MonkeyPatch()
     mp.setenv("DATABASE_URL", database_url)
+    mp.setenv("JWT_SECRET", JWT_SECRET)
     for variable, token in SERVICE_TOKENS.items():
         mp.setenv(variable, token)
     from app.main import app

@@ -1,6 +1,6 @@
 """Preverjanje klicatelja z X-Service-Token (401 UNAUTHENTICATED, 403 CALLER_NOT_ALLOWED)."""
 
-OPERATOR_ID = "3f2b8c1e-7d4a-4c9e-9b1f-0a2d3e4f5a6b"
+from tests.tokens import OPERATOR_ID, bearer, operator_token
 
 
 def test_missing_token_is_unauthenticated(client):
@@ -33,6 +33,7 @@ def test_other_caller_is_not_allowed(client):
 
 def test_operator_through_gateway_passes(client):
     headers = {"X-Service-Token": "gateway-token", "X-Operator-Id": OPERATOR_ID}
+    headers |= bearer(operator_token())
 
     response = client.get("/test/operator-or-sales", headers=headers)
 
@@ -42,6 +43,7 @@ def test_operator_through_gateway_passes(client):
 
 def test_operator_is_not_allowed_where_route_is_not_for_operators(client):
     headers = {"X-Service-Token": "gateway-token", "X-Operator-Id": OPERATOR_ID}
+    headers |= bearer(operator_token())
 
     response = client.get("/test/sales-only", headers=headers)
 

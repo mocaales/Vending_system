@@ -1,7 +1,8 @@
-"""Preverjanje klicatelja z notranjim žetonom (X-Service-Token).
+"""Preverjanje klicatelja z notranjim žetonom (X-Service-Token) in operaterja z JWT.
 
 Klicatelja prepoznamo po žetonu. Operaterja prepoznamo samo, kadar pride zahteva od gatewaya
-(njegov žeton) z veljavnim UUID v X-Operator-Id; gateway to glavo nastavi po preverjanju JWT.
+(njegov žeton) z veljavnim UUID v X-Operator-Id. Gatewayu ne zaupamo na besedo: storitev tudi
+sama preveri JWT v glavi Authorization, njegov `sub` pa se mora ujemati z X-Operator-Id.
 """
 
 import hmac
@@ -9,16 +10,18 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
+import jwt
 from fastapi import Security
-from fastapi.security import APIKeyHeader
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.config import service_tokens
+from app.core.config import jwt_secret, service_tokens
 from app.core.errors import ApiError
 
 service_token_header = APIKeyHeader(
     name="X-Service-Token", scheme_name="ServiceToken", auto_error=False
 )
 operator_id_header = APIKeyHeader(name="X-Operator-Id", scheme_name="OperatorId", auto_error=False)
+bearer = HTTPBearer(scheme_name="BearerAuth", bearerFormat="JWT", auto_error=False)
 
 
 @dataclass
@@ -30,13 +33,15 @@ class Caller:
 def allowed_callers(*callers: str, operator: bool = False):
     """Odvisnost poti, npr. Depends(allowed_callers("sales", operator=True)).
 
-    401 UNAUTHENTICATED: žetona ni ali ni znan (ali napačen X-Operator-Id).
+    401 UNAUTHENTICATED: žetona ni ali ni znan (ali napačen X-Operator-Id, ali ni JWT).
+    401 TOKEN_EXPIRED / TOKEN_INVALID: JWT operaterja je potekel ali ni veljaven.
     403 CALLER_NOT_ALLOWED: klicatelj ni na seznamu dovoljenih za to pot.
     """
 
     def check(
         token: Annotated[str | None, Security(service_token_header)],
         operator_id: Annotated[str | None, Security(operator_id_header)],
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Security(bearer)],
     ) -> Caller:
         caller = identify_caller(token)
         if caller is None:
@@ -47,6 +52,7 @@ def allowed_callers(*callers: str, operator: bool = False):
                 operator_uuid = UUID(operator_id)
             except ValueError:
                 raise ApiError(401, "UNAUTHENTICATED", "Invalid operator identity.") from None
+            verify_operator_token(credentials, operator_uuid)
             if operator:
                 return Caller(name="gateway", operator_id=operator_uuid)
 
@@ -55,6 +61,28 @@ def allowed_callers(*callers: str, operator: bool = False):
         return Caller(name=caller)
 
     return check
+
+
+def verify_operator_token(
+    credentials: HTTPAuthorizationCredentials | None, operator_uuid: UUID
+) -> None:
+    """JWT mora biti podpisan s HS256 in JWT_SECRET, ne sme biti potekel, `sub` = operater."""
+    if credentials is None:
+        raise ApiError(401, "UNAUTHENTICATED", "Missing bearer token.")
+    try:
+        claims = jwt.decode(
+            credentials.credentials,
+            jwt_secret(),
+            algorithms=["HS256"],  # samo HS256, zato tudi "alg: none" ni veljaven
+            options={"require": ["exp", "iat", "sub"]},
+        )
+        subject = UUID(claims["sub"])
+    except jwt.ExpiredSignatureError:
+        raise ApiError(401, "TOKEN_EXPIRED", "Token expired.") from None
+    except (jwt.InvalidTokenError, ValueError):
+        raise ApiError(401, "TOKEN_INVALID", "Invalid token.") from None
+    if subject != operator_uuid:
+        raise ApiError(401, "TOKEN_INVALID", "Invalid token.")
 
 
 def identify_caller(token: str | None) -> str | None:

@@ -11,6 +11,7 @@ from app.core.setup import setup_core
 from app.core.trace import setup_logging
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from tests.tokens import JWT_SECRET
 
 TOKENS = {
     "GATEWAY_SERVICE_TOKEN": "gateway-token",
@@ -67,6 +68,7 @@ def logging_with_trace_id():
 
 @pytest.fixture
 def client(monkeypatch) -> TestClient:
+    monkeypatch.setenv("JWT_SECRET", JWT_SECRET)
     for variable, token in TOKENS.items():
         monkeypatch.setenv(variable, token)
     return TestClient(create_test_app())

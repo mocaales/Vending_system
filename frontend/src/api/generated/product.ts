@@ -265,7 +265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -343,7 +343,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -428,7 +428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -517,7 +517,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -609,7 +609,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -707,7 +707,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -785,7 +785,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -861,7 +861,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -950,7 +950,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1042,7 +1042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token or operator identity. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
             401: {
                 headers: {
                     [name: string]: unknown;

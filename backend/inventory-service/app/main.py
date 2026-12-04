@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.v1 import stock
-from app.core.config import low_stock_worker_enabled
+from app.core.config import jwt_secret, low_stock_worker_enabled
 from app.core.database import run_migrations
 from app.core.setup import setup_core
 from app.core.trace import setup_logging
@@ -14,6 +14,7 @@ from app.worker import start_low_stock_worker
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    jwt_secret()  # brez veljavne JWT_SECRET se storitev ne zažene
     run_migrations()  # tabele ustvarijo samo migracije, ob vsakem zagonu
     stop = start_low_stock_worker() if low_stock_worker_enabled() else None
     yield

@@ -28,7 +28,10 @@ class ErrorOut(BaseModel):
 # Napake, ki jih lahko vrne vsaka pot (docs/03 §1).
 COMMON_ERRORS = {
     400: "`BAD_REQUEST`: unreadable JSON, bad parameter or malformed UUID.",
-    401: "`UNAUTHENTICATED`: missing or invalid service token or operator identity.",
+    401: (
+        "`UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. "
+        "`TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid."
+    ),
     403: "`CALLER_NOT_ALLOWED`: the caller may not use this operation.",
     422: "`VALIDATION_ERROR` with `details`.",
     500: "`INTERNAL_ERROR`.",

@@ -27,6 +27,14 @@ def sales_url() -> str:
     return os.environ.get("SALES_URL", "http://sales-service:8000")
 
 
+def jwt_secret() -> str:
+    """Skupna skrivnost za podpis JWT (HS256), enaka kot v gatewayu; vsaj 32 znakov."""
+    secret = os.environ.get("JWT_SECRET", "")
+    if len(secret.encode()) < 32:
+        raise RuntimeError("JWT_SECRET must contain at least 32 bytes.")
+    return secret
+
+
 def service_tokens() -> dict[str, str]:
     """Znani žetoni klicateljev; nenastavljen (prazen) žeton se ne upošteva."""
     tokens = {}

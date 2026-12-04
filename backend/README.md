@@ -1,6 +1,6 @@
 # Backend
 
-**Status:** implementirano. Gateway izdaja in preverja JWT; Machine, Monitoring in Sales ga preverijo pri vsaki operaterski zahtevi, Product in Inventory še ne (#134). Vsaka komponenta ima svoj `Dockerfile`, svojo bazo PostgreSQL v Compose in `openapi.yaml` ter se gradi in namešča neodvisno. Datoteka gradnje je po tehnologiji: `pom.xml` (Java), `pyproject.toml` (Python), `package.json` (Node).
+**Status:** implementirano. Gateway izdaja in preverja JWT; pri vsaki operaterski zahtevi ga preveri tudi vsaka od petih poslovnih storitev. Vsaka komponenta ima svoj `Dockerfile`, svojo bazo PostgreSQL v Compose in `openapi.yaml` ter se gradi in namešča neodvisno. Datoteka gradnje je po tehnologiji: `pom.xml` (Java), `pyproject.toml` (Python), `package.json` (Node).
 
 | Pot | Vsebina | Tehnologija | Lastnik |
 |---|---|---|---|
