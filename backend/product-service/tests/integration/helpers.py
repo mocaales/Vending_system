@@ -1,7 +1,9 @@
 """Glave, s katerimi v testih kličejo gateway (v imenu operaterja) in druge storitve."""
 
-OPERATOR_ID = "3f2b8c1e-7d4a-4c9e-9b1f-0a2d3e4f5a6b"
-OPERATOR = {"X-Service-Token": "gateway-token", "X-Operator-Id": OPERATOR_ID}
+from tests.tokens import OPERATOR_ID, bearer, operator_token
+
+GATEWAY = {"X-Service-Token": "gateway-token", "X-Operator-Id": OPERATOR_ID}
+OPERATOR = GATEWAY | bearer(operator_token())  # gateway posreduje tudi JWT operaterja
 FRONTEND_API = {"X-Service-Token": "gateway-token"}
 SALES = {"X-Service-Token": "sales-token"}
 INVENTORY = {"X-Service-Token": "inventory-token"}

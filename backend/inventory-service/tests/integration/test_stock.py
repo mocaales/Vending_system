@@ -19,18 +19,12 @@ from tests.integration.helpers import (
 
 
 def test_set_slot_writes_set_movement(client, machine_id, product_id):
-    response = put_slot(client, machine_id, "A1", slot_body(product_id))
+    body = slot_body(product_id)
+
+    response = put_slot(client, machine_id, "A1", body)
 
     assert response.status_code == 200
-    assert response.json() == {
-        "machineId": machine_id,
-        "slot": "A1",
-        "productId": product_id,
-        "batchCode": "L2026-11-17",
-        "expiryDate": "2026-12-01",
-        "quantity": 8,
-        "lowStockThreshold": 2,
-    }
+    assert response.json() == {"machineId": machine_id, "slot": "A1"} | body
     assert movements(machine_id) == [("SET", 8)]
 
 

@@ -21,6 +21,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: product_id
         in: path
@@ -61,8 +62,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -124,8 +126,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -179,6 +182,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       x-callers:
       - OPERATOR
   /v1/inventory/movements:
@@ -191,6 +195,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machineId
         in: query
@@ -268,8 +273,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -312,6 +318,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machineId
         in: query
@@ -335,8 +342,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -390,6 +398,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machine_id
         in: path
@@ -430,8 +439,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -482,6 +492,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machine_id
         in: path
@@ -513,8 +524,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -564,6 +576,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machine_id
         in: path
@@ -601,8 +614,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -656,6 +670,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machine_id
         in: path
@@ -683,8 +698,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -732,6 +748,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machine_id
         in: path
@@ -769,8 +786,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -823,6 +841,7 @@ paths:
       security:
       - ServiceToken: []
       - OperatorId: []
+      - BearerAuth: []
       parameters:
       - name: machine_id
         in: path
@@ -860,8 +879,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '401':
-          description: '`UNAUTHENTICATED`: missing or invalid service token or operator
-            identity.'
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid.'
           content:
             application/json:
               schema:
@@ -1292,3 +1312,7 @@ components:
       type: apiKey
       in: header
       name: X-Operator-Id
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
