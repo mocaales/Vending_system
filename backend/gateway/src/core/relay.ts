@@ -1,3 +1,4 @@
+import { Readable } from "stream";
 import { Response } from "express";
 
 const rewriteLocation = (value: string): string | null => {
@@ -28,9 +29,26 @@ export const relayResponse = async (
   if (contentType.includes("application/json")) {
     res.status(upstream.status).json(await upstream.json());
   } else {
-    res
-      .status(upstream.status)
-      .type(contentType || "text/plain")
-      .send(await upstream.text());
+    const disposition = upstream.headers.get("content-disposition");
+    if (disposition) res.setHeader("Content-Disposition", disposition);
+    res.status(upstream.status);
+    res.setHeader("Content-Type", contentType || "text/plain");
+    if (!upstream.body) {
+      res.send(await upstream.text());
+      return;
+    }
+    // Streamed so large exports are not buffered; errors or aborts end the response, never the process.
+    const body = Readable.fromWeb(upstream.body as never);
+    await new Promise<void>((resolve) => {
+      body.on("error", () => {
+        res.destroy();
+        resolve();
+      });
+      res.on("close", () => {
+        body.destroy();
+        resolve();
+      });
+      body.pipe(res);
+    });
   }
 };

@@ -63,6 +63,8 @@ export const ALLOWED_ROUTES: AllowedRoute[] = [
   // sales
   route("GET", "/v1/sales", "sales"),
   route("GET", "/v1/sales/stats", "sales"),
+  route("GET", "/v1/sales/stats/daily", "sales"),
+  route("GET", "/v1/sales/export", "sales"),
   route("GET", "/v1/sales/stats/{uuid}", "sales"),
   route("GET", "/v1/sales/closings", "sales"),
   route("POST", "/v1/sales/closings", "sales"),
