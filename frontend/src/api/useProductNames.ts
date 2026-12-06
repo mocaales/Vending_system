@@ -12,7 +12,8 @@ const load = (id: string) => {
     p = productsApi
       .get(id)
       .then((product) => void known.set(id, product.name))
-      .catch(() => void known.set(id, shortId(id)))
+      // Napake ne shranimo: naslednji prikaz poskusi znova, do takrat se kaže kratek id.
+      .catch(() => undefined)
       .finally(() => pending.delete(id));
     pending.set(id, p);
   }
@@ -37,4 +38,7 @@ export const useProductNames = (ids: string[]): Record<string, string> => {
   return names;
 };
 
-export const resetProductNames = () => known.clear();
+export const resetProductNames = () => {
+  known.clear();
+  pending.clear();
+};

@@ -9,5 +9,7 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/setupTests.ts"],
+    // Mora biti večji od asyncUtilTimeout (5 s) v setupTests.ts, sicer test pade pred findBy.
+    testTimeout: 15000,
   },
 });
