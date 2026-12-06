@@ -20,6 +20,7 @@ class ThresholdCrudTest extends ThresholdApiTest {
             "consecutiveReadings",
             "doorOpenMaxSeconds",
             "noDataMaxSeconds",
+            "escalationMinutes",
             "isDefault");
     assertDecimal(json.get("maxTempC"), "8.0");
     assertDecimal(json.get("resetTempC"), "7.0");

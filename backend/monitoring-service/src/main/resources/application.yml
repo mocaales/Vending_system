@@ -29,7 +29,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 2
+        size: 3
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -52,11 +52,15 @@ monitoring:
     enabled: ${MONITORING_JOBS_ENABLED:true}
     interval: ${MONITORING_JOBS_INTERVAL:PT30S}
     initial-delay: PT30S
+  escalation:
+    interval: ${MONITORING_ESCALATION_INTERVAL:PT30S}
+    initial-delay: PT30S
 
 notification:
   mail:
     from: ${SMTP_FROM:alarmi@vending.local}
     to: ${ALERT_EMAIL_TO:}
+    escalation-to: ${ALERT_ESCALATION_EMAIL_TO:}
   max-attempts: 8
   base-delay: PT30S
   interval: PT10S

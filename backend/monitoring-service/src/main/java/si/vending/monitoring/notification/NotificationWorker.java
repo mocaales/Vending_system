@@ -55,6 +55,7 @@ public class NotificationWorker {
   private final Clock clock;
   private final String from;
   private final List<String> recipients;
+  private final List<String> escalationRecipients;
   private final int maxAttempts;
   private final Duration baseDelay;
 
@@ -66,6 +67,7 @@ public class NotificationWorker {
       Clock clock,
       @Value("${notification.mail.from}") String from,
       @Value("${notification.mail.to:}") String to,
+      @Value("${notification.mail.escalation-to:}") String escalationTo,
       @Value("${notification.max-attempts:8}") int maxAttempts,
       @Value("${notification.base-delay:PT30S}") Duration baseDelay) {
     this.outbox = outbox;
@@ -74,10 +76,21 @@ public class NotificationWorker {
     this.mailSender = mailSender;
     this.clock = clock;
     this.from = from;
-    this.recipients =
-        Arrays.stream(to.split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
+    this.recipients = split(to);
+    this.escalationRecipients = split(escalationTo);
     this.maxAttempts = maxAttempts;
     this.baseDelay = baseDelay;
+  }
+
+  private static List<String> split(String list) {
+    return Arrays.stream(list.split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
+  }
+
+  /** Escalation rows go to the escalation recipients, or to the normal ones if none are set. */
+  List<String> recipientsFor(String kind) {
+    return NotificationOutbox.ESCALATION.equals(kind) && !escalationRecipients.isEmpty()
+        ? escalationRecipients
+        : recipients;
   }
 
   @PostConstruct
@@ -124,18 +137,22 @@ public class NotificationWorker {
 
   private void handle(Claimed row) {
     try {
-      if (recipients.isEmpty()) {
+      List<String> to = recipientsFor(row.kind());
+      if (to.isEmpty()) {
         throw new RowFailure("NO_RECIPIENTS");
       }
       Optional<AlertOut> alert = alerts.find(row.alertId(), false);
       if (alert.isEmpty()) {
         throw new RowFailure("ALERT_MISSING");
       }
-      Mail mail = composer.compose(alert.get());
+      Mail mail =
+          NotificationOutbox.ESCALATION.equals(row.kind())
+              ? composer.composeEscalation(alert.get())
+              : composer.compose(alert.get());
       MimeMessage message = mailSender.createMimeMessage();
       MimeMessageHelper helper = new MimeMessageHelper(message, "UTF-8");
       helper.setFrom(from);
-      helper.setTo(recipients.toArray(String[]::new));
+      helper.setTo(to.toArray(String[]::new));
       helper.setSubject(mail.subject());
       helper.setText(mail.body(), false);
       mailSender.send(message);

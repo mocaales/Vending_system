@@ -26,7 +26,7 @@ public class AlertRepository {
   private static final String COLUMNS =
       """
       id, machine_id, type, status, opened_at, acknowledged_at, acknowledged_by, resolved_at,
-      resolved_by, resolution, resolution_note, notification_status, notification_attempts
+      resolved_by, resolution, resolution_note, escalated_at, notification_status, notification_attempts
       """;
 
   private final JdbcClient jdbc;
@@ -305,6 +305,7 @@ public class AlertRepository {
         a.resolvedBy(),
         a.resolution(),
         a.resolutionNote(),
+        a.escalatedAt(),
         a.notification(),
         slots);
   }
@@ -322,6 +323,7 @@ public class AlertRepository {
         rs.getObject("resolved_by", UUID.class),
         rs.getString("resolution"),
         rs.getString("resolution_note"),
+        instant(rs, "escalated_at"),
         new Notification(rs.getString("notification_status"), rs.getInt("notification_attempts")),
         null);
   }

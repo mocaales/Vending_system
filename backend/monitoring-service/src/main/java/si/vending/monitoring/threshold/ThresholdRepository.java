@@ -23,7 +23,7 @@ public class ThresholdRepository {
     return jdbc.sql(
             """
             SELECT max_temp_c, reset_temp_c, consecutive_readings, door_open_max_seconds,
-                   no_data_max_seconds
+                   no_data_max_seconds, escalation_minutes
             FROM threshold WHERE machine_id = :machine
             """)
         .param("machine", machineId)
@@ -33,7 +33,8 @@ public class ThresholdRepository {
                 rs.getBigDecimal("reset_temp_c").toPlainString(),
                 rs.getInt("consecutive_readings"),
                 rs.getInt("door_open_max_seconds"),
-                rs.getInt("no_data_max_seconds")))
+                rs.getInt("no_data_max_seconds"),
+                rs.getObject("escalation_minutes", Integer.class)))
         .optional();
   }
 
@@ -41,14 +42,16 @@ public class ThresholdRepository {
     jdbc.sql(
             """
             INSERT INTO threshold (machine_id, max_temp_c, reset_temp_c, consecutive_readings,
-                                   door_open_max_seconds, no_data_max_seconds, updated_at)
-            VALUES (:machine, :max, :reset, :readings, :door, :noData, :now)
+                                   door_open_max_seconds, no_data_max_seconds, escalation_minutes,
+                                   updated_at)
+            VALUES (:machine, :max, :reset, :readings, :door, :noData, :escalation, :now)
             ON CONFLICT (machine_id) DO UPDATE SET
                 max_temp_c = EXCLUDED.max_temp_c,
                 reset_temp_c = EXCLUDED.reset_temp_c,
                 consecutive_readings = EXCLUDED.consecutive_readings,
                 door_open_max_seconds = EXCLUDED.door_open_max_seconds,
                 no_data_max_seconds = EXCLUDED.no_data_max_seconds,
+                escalation_minutes = EXCLUDED.escalation_minutes,
                 updated_at = EXCLUDED.updated_at
             """)
         .param("machine", machineId)
@@ -57,6 +60,7 @@ public class ThresholdRepository {
         .param("readings", t.consecutiveReadings())
         .param("door", t.doorOpenMaxSeconds())
         .param("noData", t.noDataMaxSeconds())
+        .param("escalation", t.escalationMinutes(), java.sql.Types.INTEGER)
         .param("now", Timestamp.from(Instant.now()))
         .update();
   }

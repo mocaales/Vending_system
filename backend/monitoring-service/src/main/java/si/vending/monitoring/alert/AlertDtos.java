@@ -42,6 +42,7 @@ public final class AlertDtos {
       UUID resolvedBy,
       String resolution,
       String resolutionNote,
+      Instant escalatedAt,
       Notification notification,
       @JsonInclude(JsonInclude.Include.NON_NULL) List<? extends AlertSlot> slots) {}
 
