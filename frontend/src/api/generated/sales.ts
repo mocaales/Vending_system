@@ -485,7 +485,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `UNAUTHENTICATED`: missing or invalid credentials; `TOKEN_EXPIRED`: expired operator JWT; `TOKEN_INVALID`: invalid operator JWT. */
+        /** @description `UNAUTHENTICATED`: missing or invalid credentials; `TOKEN_EXPIRED`: expired operator JWT; `TOKEN_INVALID`: invalid operator JWT, including a missing or unknown `role` claim. */
         Unauthenticated: {
             headers: {
                 [name: string]: unknown;
@@ -494,7 +494,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `FORBIDDEN` or `CALLER_NOT_ALLOWED`. */
+        /** @description `FORBIDDEN` or `CALLER_NOT_ALLOWED`; `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
         Forbidden: {
             headers: {
                 [name: string]: unknown;

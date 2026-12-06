@@ -39,10 +39,10 @@ Telo napake: `message` je kratko angleško besedilo, UI preslika `code` v sloven
 | 400 | `BAD_REQUEST` | neberljiv JSON, napačen parameter ali UUID |
 | 401 | `UNAUTHENTICATED` | manjka glava `Authorization`, notranji žeton ali ključ avtomata |
 | 401 | `TOKEN_EXPIRED` | JWT je potekel (`exp` je v preteklosti) |
-| 401 | `TOKEN_INVALID` | JWT ima neveljaven podpis ali obliko, nepodprt algoritem, manjkajoče zahtevane claime ali `sub`, ki se ne ujema z `X-Operator-Id`; gateway s to kodo označi tudi preklican žeton, neaktiven račun, manjkajoč ali neznan `role` ali `role`, ki se ne ujema z bazo |
+| 401 | `TOKEN_INVALID` | JWT ima neveljaven podpis ali obliko, nepodprt algoritem, manjkajoče zahtevane claime ali `sub`, ki se ne ujema z `X-Operator-Id`; gateway s to kodo označi tudi preklican žeton, neaktiven račun, `role`, ki se ne ujema z bazo; poslovne storitve zavrnejo manjkajoč ali neznan `role` |
 | 401 | `INVALID_CREDENTIALS` | napačna prijava; enak odgovor za neznan e-naslov, napačno geslo in deaktiviran račun |
 | 403 | `FORBIDDEN`, `MACHINE_KEY_MISMATCH`, `CALLER_NOT_ALLOWED` | napačna vloga; ključ druge naprave; klicatelj ni dovoljen za pot |
-| 403 | `ROLE_FORBIDDEN` | vloga operaterja ne dovoli dejanja: `VIEWER` z metodo, ki ni `GET`, ali `VIEWER` na `/api/v1/operators*` |
+| 403 | `ROLE_FORBIDDEN` | vloga operaterja ne dovoli dejanja: `VIEWER` z metodo, ki ni `GET`, ali `VIEWER` na `/api/v1/operators*`; gateway in poslovne storitve to preverijo vsak zase |
 | 404 | `MACHINE_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `SLOT_NOT_FOUND`, `SALE_NOT_FOUND`, `ALERT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `KEY_NOT_FOUND`, `CLOSING_NOT_FOUND`, `OPERATOR_NOT_FOUND`, `NOT_FOUND` | manjkajoč zapis; neznana pot |
 | 409 | `SALE_ID_CONFLICT`, `MEASUREMENT_ID_CONFLICT`, `REFILL_ID_CONFLICT` | isti ID, drugačna vsebina |
 | 409 | `MACHINE_CODE_TAKEN`, `CATEGORY_NAME_TAKEN`, `OPERATOR_EMAIL_TAKEN` | podvojena oznaka, ime kategorije ali e-naslov (tudi deaktiviranega operaterja) |

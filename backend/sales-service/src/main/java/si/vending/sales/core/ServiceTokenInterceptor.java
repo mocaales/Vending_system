@@ -92,11 +92,14 @@ public class ServiceTokenInterceptor implements HandlerInterceptor {
     if (operator != null) {
       List<String> authorization = values(request, "Authorization", false);
       if (authorization.size() != 1) throw unauthenticated("Missing or ambiguous authorization.");
-      UUID subject = verifier.verify(authorization.getFirst());
-      if (!subject.equals(operator))
+      OperatorJwtVerifier.Operator token = verifier.verify(authorization.getFirst());
+      if (!token.subject().equals(operator))
         throw new ApiException(HttpStatus.UNAUTHORIZED, "TOKEN_INVALID", "Invalid token.");
-      return new CallerIdentity(
-          GATEWAY, CallerIdentity.Kind.OPERATOR, requireKind(operator, allowed.operator()));
+      UUID accepted = requireKind(operator, allowed.operator());
+      if (token.role() == OperatorJwtVerifier.Role.VIEWER && !"GET".equals(request.getMethod()))
+        throw new ApiException(
+            HttpStatus.FORBIDDEN, "ROLE_FORBIDDEN", "Role is not allowed to change data.");
+      return new CallerIdentity(GATEWAY, CallerIdentity.Kind.OPERATOR, accepted);
     }
     if (machine != null) {
       return new CallerIdentity(

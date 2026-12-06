@@ -16,13 +16,22 @@ public final class OperatorJwtVerifier {
           "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
   private final byte[] secret;
 
+  /** Operator roles; {@code VIEWER} may only read. */
+  public enum Role {
+    ADMIN,
+    VIEWER
+  }
+
+  /** The verified identity of an operator token. */
+  public record Operator(UUID subject, Role role) {}
+
   public OperatorJwtVerifier(String secret) {
     if (secret == null || secret.isBlank() || secret.getBytes(StandardCharsets.UTF_8).length < 32)
       throw new IllegalStateException("JWT_SECRET must contain at least 32 UTF-8 bytes.");
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
   }
 
-  public UUID verify(String authorization) {
+  public Operator verify(String authorization) {
     if (authorization == null || !authorization.startsWith("Bearer "))
       throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Missing bearer token.");
     try {
@@ -40,12 +49,21 @@ public final class OperatorJwtVerifier {
       UUID subject = UUID.fromString(sub);
       if (exp.doubleValue() <= nowSeconds())
         throw new ApiException(HttpStatus.UNAUTHORIZED, "TOKEN_EXPIRED", "Token expired.");
-      return subject;
+      Role role = claims.get("role") instanceof String r ? parseRole(r) : null;
+      if (role == null) throw invalid();
+      return new Operator(subject, role);
     } catch (ApiException e) {
       throw e;
     } catch (Exception e) {
       throw invalid();
     }
+  }
+
+  private static Role parseRole(String value) {
+    for (Role role : Role.values()) {
+      if (role.name().equals(value)) return role;
+    }
+    return null;
   }
 
   private static double nowSeconds() {
