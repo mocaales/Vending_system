@@ -216,6 +216,30 @@ export const operatorViewsApi = {
     request<MachineOverviewOut>("GET", `/api/v1/operator/machines/${id}/overview`),
 };
 
+// Measurement history of one machine (window max 7 days, oldest first; paged by 200).
+const MEASUREMENT_PAGE = 200;
+const MEASUREMENT_MAX_PAGES = 50;
+export const measurementsApi = {
+  range: async (machineId: string, from: string, to: string): Promise<MeasurementOut[]> => {
+    const items: MeasurementOut[] = [];
+    for (let k = 0; k < MEASUREMENT_MAX_PAGES; k++) {
+      const q = new URLSearchParams({
+        from,
+        to,
+        limit: String(MEASUREMENT_PAGE),
+        offset: String(k * MEASUREMENT_PAGE),
+      });
+      const res = await request<PageOut<MeasurementOut>>(
+        "GET",
+        `/api/v1/measurements/${encodeURIComponent(machineId)}?${q}`,
+      );
+      items.push(...res.items);
+      if (items.length >= res.total || res.items.length === 0) break;
+    }
+    return items;
+  },
+};
+
 // Machines (proxy)
 export const machinesApi = {
   list: (status?: "RETIRED") =>

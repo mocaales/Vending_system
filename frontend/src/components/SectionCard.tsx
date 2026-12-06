@@ -12,9 +12,11 @@ interface Props<T> {
   title: string;
   section: Section<T>;
   children: (data: T) => ReactNode;
+  /** Keep the status label but skip the STALE banner (the same banner is shown by a sibling card). */
+  hideStaleBanner?: boolean;
 }
 
-export default function SectionCard<T>({ title, section, children }: Props<T>) {
+export default function SectionCard<T>({ title, section, children, hideStaleBanner }: Props<T>) {
   const [cls, label] = LABELS[section.status];
   return (
     <div className="card" style={{ marginBottom: 16 }}>
@@ -22,7 +24,7 @@ export default function SectionCard<T>({ title, section, children }: Props<T>) {
         {title}
         <span className={`section-status ${cls}`}>{label}</span>
       </h2>
-      {section.status === "STALE" && (
+      {section.status === "STALE" && !hideStaleBanner && (
         <p className="alert alert-info">
           Prikazani so zadnji znani podatki z {formatDateTime(section.asOf)}.
         </p>
