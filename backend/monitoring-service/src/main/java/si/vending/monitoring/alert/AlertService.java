@@ -1,6 +1,8 @@
 package si.vending.monitoring.alert;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -15,8 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import si.vending.monitoring.alert.AlertDtos.AlertOut;
-import si.vending.monitoring.alert.AlertDtos.LowStockReport;
+import si.vending.monitoring.alert.AlertDtos.AlertSlot;
+import si.vending.monitoring.alert.AlertDtos.ExpiringSoonSlot;
 import si.vending.monitoring.alert.AlertDtos.LowStockSlot;
+import si.vending.monitoring.alert.AlertDtos.Report;
 import si.vending.monitoring.alert.AlertDtos.ReportResult;
 import si.vending.monitoring.core.ApiException;
 import si.vending.monitoring.core.Page;
@@ -29,6 +33,7 @@ public class AlertService {
 
   static final int MAX_SLOTS = 100;
   static final int MAX_SLOT_CODE = 8;
+  static final int MAX_BATCH_CODE = 64;
   static final int MAX_NOTE = 500;
   static final long MAX_VERSION = 9007199254740991L;
   static final int MAX_COUNT = 1000;
@@ -42,6 +47,9 @@ public class AlertService {
   private static final Set<String> REPORT_FIELDS = Set.of("machineId", "type", "version", "slots");
   private static final Set<String> SLOT_FIELDS =
       Set.of("slotCode", "productId", "quantity", "lowStockThreshold");
+  private static final Set<String> EXPIRING_SLOT_FIELDS =
+      Set.of("slotCode", "productId", "batchCode", "expiryDate", "quantity");
+  private static final Pattern DATE_RE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
   private static final Set<String> RESOLVABLE = Set.of("TEMPERATURE_HIGH", "DOOR_OPEN", "OFFLINE");
 
   private final AlertRepository repository;
@@ -61,11 +69,12 @@ public class AlertService {
   }
 
   /**
-   * Applies a low-stock report. The body is validated and the machine looked up first; the state
-   * change is one transaction serialized per machine by the lock on its version row.
+   * Applies a LOW_STOCK or EXPIRING_SOON report. The body is validated and the machine looked up
+   * first; the state change is one transaction serialized per machine by the lock on its version
+   * row.
    */
   public ReportResult report(JsonNode body) {
-    LowStockReport report = parseReport(body);
+    Report report = parseReport(body);
     if (!machines.exists(report.machineId())) {
       throw new ApiException(
           HttpStatus.UNPROCESSABLE_ENTITY, "REFERENCE_NOT_FOUND", "The machine does not exist.");
@@ -73,15 +82,16 @@ public class AlertService {
     return tx.execute(status -> apply(report));
   }
 
-  private ReportResult apply(LowStockReport report) {
+  private ReportResult apply(Report report) {
     UUID machineId = report.machineId();
-    long last = repository.lockReportVersion(machineId);
-    Optional<UUID> active = repository.findActiveLowStockId(machineId);
+    String type = report.type();
+    long last = repository.lockReportVersion(machineId, type);
+    Optional<UUID> active = repository.findActiveId(machineId, type);
     if (report.version() <= last) {
       return new ReportResult(
           "IGNORED", active.flatMap(id -> repository.find(id, false)).orElse(null));
     }
-    repository.setReportVersion(machineId, report.version());
+    repository.setReportVersion(machineId, type, report.version());
     Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
     if (report.slots().isEmpty()) {
       if (active.isEmpty()) {
@@ -95,7 +105,7 @@ public class AlertService {
       return new ReportResult("UPDATED", repository.find(active.get(), false).orElseThrow());
     }
     UUID id = UUID.randomUUID();
-    repository.insertLowStock(id, machineId, now);
+    repository.insertReported(id, machineId, type, now);
     repository.replaceSlots(id, report.slots());
     outbox.enqueue(id, now);
     return new ReportResult("OPENED", repository.find(id, false).orElseThrow());
@@ -203,16 +213,19 @@ public class AlertService {
     return value.isEmpty() ? null : value;
   }
 
-  private static LowStockReport parseReport(JsonNode body) {
+  private static Report parseReport(JsonNode body) {
     if (body == null || !body.isObject()) {
       throw ApiException.invalidField("body", "must be a JSON object.");
     }
     rejectUnknown(body, REPORT_FIELDS, "");
     UUID machineId = uuid(body, "machineId", "machineId");
     JsonNode type = body.get("type");
-    if (type == null || !type.isString() || !"LOW_STOCK".equals(type.asString())) {
-      throw ApiException.invalidField("type", "must be LOW_STOCK.");
+    if (type == null
+        || !type.isString()
+        || !Set.of("LOW_STOCK", "EXPIRING_SOON").contains(type.asString())) {
+      throw ApiException.invalidField("type", "must be LOW_STOCK or EXPIRING_SOON.");
     }
+    boolean expiring = "EXPIRING_SOON".equals(type.asString());
     JsonNode version = body.get("version");
     if (version == null || !version.isIntegralNumber() || !version.canConvertToLong()) {
       throw ApiException.invalidField("version", "must be an integer.");
@@ -230,16 +243,18 @@ public class AlertService {
     if (slotsNode.size() > MAX_SLOTS) {
       throw ApiException.invalidField("slots", "must have at most " + MAX_SLOTS + " items.");
     }
-    List<LowStockSlot> slots = new ArrayList<>();
+    List<AlertSlot> slots = new ArrayList<>();
     Set<String> seen = new HashSet<>();
     for (int i = 0; i < slotsNode.size(); i++) {
-      LowStockSlot slot = parseSlot(slotsNode.get(i), "slots[" + i + "]");
+      String path = "slots[" + i + "]";
+      AlertSlot slot =
+          expiring ? parseExpiringSlot(slotsNode.get(i), path) : parseSlot(slotsNode.get(i), path);
       if (!seen.add(slot.slotCode())) {
         throw ApiException.invalidField("slots", "must not repeat a slot code.");
       }
       slots.add(slot);
     }
-    return new LowStockReport(machineId, version.longValue(), slots);
+    return new Report(machineId, type.asString(), version.longValue(), slots);
   }
 
   private static LowStockSlot parseSlot(JsonNode node, String path) {
@@ -258,6 +273,46 @@ public class AlertService {
         uuid(node, "productId", path + ".productId"),
         count(node, "quantity", path + ".quantity"),
         count(node, "lowStockThreshold", path + ".lowStockThreshold"));
+  }
+
+  private static ExpiringSoonSlot parseExpiringSlot(JsonNode node, String path) {
+    if (!node.isObject()) {
+      throw ApiException.invalidField(path, "must be a JSON object.");
+    }
+    rejectUnknown(node, EXPIRING_SLOT_FIELDS, path + ".");
+    JsonNode code = node.get("slotCode");
+    if (code == null || !code.isString() || !SLOT_CODE_RE.matcher(code.asString()).matches()) {
+      throw ApiException.invalidField(
+          path + ".slotCode",
+          "must be 1 to " + MAX_SLOT_CODE + " letters, digits, underscores or hyphens.");
+    }
+    JsonNode batch = node.get("batchCode");
+    if (batch == null
+        || !batch.isString()
+        || batch.asString().isEmpty()
+        || batch.asString().length() > MAX_BATCH_CODE
+        || CONTROL_RE.matcher(batch.asString()).find()
+        || batch.asString().chars().anyMatch(Character::isISOControl)) {
+      throw ApiException.invalidField(
+          path + ".batchCode",
+          "must be 1 to " + MAX_BATCH_CODE + " characters without control characters.");
+    }
+    JsonNode date = node.get("expiryDate");
+    LocalDate expiry;
+    try {
+      if (date == null || !date.isString() || !DATE_RE.matcher(date.asString()).matches()) {
+        throw new DateTimeParseException("bad", "", 0);
+      }
+      expiry = LocalDate.parse(date.asString());
+    } catch (DateTimeParseException e) {
+      throw ApiException.invalidField(path + ".expiryDate", "must be a date (yyyy-MM-dd).");
+    }
+    return new ExpiringSoonSlot(
+        code.asString(),
+        uuid(node, "productId", path + ".productId"),
+        batch.asString(),
+        expiry,
+        count(node, "quantity", path + ".quantity"));
   }
 
   private static UUID uuid(JsonNode node, String field, String path) {

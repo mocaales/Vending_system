@@ -2,6 +2,7 @@ package si.vending.monitoring.alert;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,10 +13,23 @@ public final class AlertDtos {
 
   public record Notification(String status, int attempts) {}
 
-  public record LowStockSlot(
-      String slotCode, UUID productId, int quantity, int lowStockThreshold) {}
+  /** A slot of a LOW_STOCK or EXPIRING_SOON alert; each type has its own slot shape. */
+  public sealed interface AlertSlot permits LowStockSlot, ExpiringSoonSlot {
+    String slotCode();
 
-  /** {@code slots} is present only for LOW_STOCK alerts. */
+    UUID productId();
+
+    int quantity();
+  }
+
+  public record LowStockSlot(String slotCode, UUID productId, int quantity, int lowStockThreshold)
+      implements AlertSlot {}
+
+  public record ExpiringSoonSlot(
+      String slotCode, UUID productId, String batchCode, LocalDate expiryDate, int quantity)
+      implements AlertSlot {}
+
+  /** {@code slots} is present only for LOW_STOCK and EXPIRING_SOON alerts. */
   public record AlertOut(
       UUID id,
       UUID machineId,
@@ -29,9 +43,10 @@ public final class AlertDtos {
       String resolution,
       String resolutionNote,
       Notification notification,
-      @JsonInclude(JsonInclude.Include.NON_NULL) List<LowStockSlot> slots) {}
+      @JsonInclude(JsonInclude.Include.NON_NULL) List<? extends AlertSlot> slots) {}
 
-  public record LowStockReport(UUID machineId, long version, List<LowStockSlot> slots) {}
+  public record Report(
+      UUID machineId, String type, long version, List<? extends AlertSlot> slots) {}
 
   public record ReportResult(String outcome, AlertOut alert) {}
 }
