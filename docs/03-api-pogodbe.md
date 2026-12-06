@@ -39,9 +39,10 @@ Telo napake: `message` je kratko angleško besedilo, UI preslika `code` v sloven
 | 400 | `BAD_REQUEST` | neberljiv JSON, napačen parameter ali UUID |
 | 401 | `UNAUTHENTICATED` | manjka glava `Authorization`, notranji žeton ali ključ avtomata |
 | 401 | `TOKEN_EXPIRED` | JWT je potekel (`exp` je v preteklosti) |
-| 401 | `TOKEN_INVALID` | JWT ima neveljaven podpis ali obliko, nepodprt algoritem, manjkajoče zahtevane claime ali `sub`, ki se ne ujema z `X-Operator-Id`; gateway s to kodo označi tudi preklican žeton ali neaktiven račun |
+| 401 | `TOKEN_INVALID` | JWT ima neveljaven podpis ali obliko, nepodprt algoritem, manjkajoče zahtevane claime ali `sub`, ki se ne ujema z `X-Operator-Id`; gateway s to kodo označi tudi preklican žeton, neaktiven račun, manjkajoč ali neznan `role` ali `role`, ki se ne ujema z bazo |
 | 401 | `INVALID_CREDENTIALS` | napačna prijava; enak odgovor za neznan e-naslov, napačno geslo in deaktiviran račun |
 | 403 | `FORBIDDEN`, `MACHINE_KEY_MISMATCH`, `CALLER_NOT_ALLOWED` | napačna vloga; ključ druge naprave; klicatelj ni dovoljen za pot |
+| 403 | `ROLE_FORBIDDEN` | vloga operaterja ne dovoli dejanja: `VIEWER` z metodo, ki ni `GET`, ali `VIEWER` na `/api/v1/operators*` |
 | 404 | `MACHINE_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `SLOT_NOT_FOUND`, `SALE_NOT_FOUND`, `ALERT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `KEY_NOT_FOUND`, `CLOSING_NOT_FOUND`, `OPERATOR_NOT_FOUND`, `NOT_FOUND` | manjkajoč zapis; neznana pot |
 | 409 | `SALE_ID_CONFLICT`, `MEASUREMENT_ID_CONFLICT`, `REFILL_ID_CONFLICT` | isti ID, drugačna vsebina |
 | 409 | `MACHINE_CODE_TAKEN`, `CATEGORY_NAME_TAKEN`, `OPERATOR_EMAIL_TAKEN` | podvojena oznaka, ime kategorije ali e-naslov (tudi deaktiviranega operaterja) |
@@ -51,7 +52,7 @@ Telo napake: `message` je kratko angleško besedilo, UI preslika `code` v sloven
 | 409 | `MACHINE_HAS_STOCK`, `CATEGORY_IN_USE`, `PRODUCT_HAS_OPEN_RECONCILIATION` | umik avtomata z zalogo; izbris kategorije z izdelki; arhivacija izdelka z odprto uskladitvijo |
 | 409 | `KEY_LIMIT_REACHED` | avtomat ima že 3 aktivne ključe |
 | 409 | `CLOSING_EXISTS`, `CLOSING_CONFIRMED`, `CLOSING_HAS_OPEN_RECONCILIATION` | zaključek za ta dan in obseg že obstaja; sprememba ali izbris potrjenega zaključka; potrditev z neusklajenimi prodajami |
-| 409 | `OPERATOR_IS_SELF`, `OPERATOR_LAST_ACTIVE` | deaktivacija ali ponastavitev gesla samega sebe (za geslo: `PUT /auth/password`); deaktivacija zadnjega aktivnega operaterja |
+| 409 | `OPERATOR_IS_SELF`, `OPERATOR_LAST_ACTIVE`, `OPERATOR_LAST_ADMIN` | deaktivacija ali ponastavitev gesla samega sebe (za geslo: `PUT /auth/password`); deaktivacija zadnjega aktivnega operaterja; degradacija ali deaktivacija zadnjega aktivnega `ADMIN` |
 | 422 | `VALIDATION_ERROR`, `REFERENCE_NOT_FOUND`, `TIMESTAMP_OUT_OF_RANGE` | neveljavno polje; neznan avtomat, predal, izdelek ali kategorija; čas več kot 5 min v prihodnosti |
 | 429 | `RATE_LIMITED` | javne poti in prijava (glava `Retry-After`) |
 | 500, 503, 504 | `INTERNAL_ERROR`, `DEPENDENCY_UNAVAILABLE`, `UPSTREAM_TIMEOUT` | napaka; odvisnost ne odgovarja (odjemalec ponovi); časovna omejitev gatewaya |
@@ -208,7 +209,7 @@ Predal je `(machineId, slot)`, kjer je `slot` = `slotCode`. Prazen predal nima i
 
 ## 9. Gateway in Frontend API (Darko, Frontend)
 
-Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izda žeton `accessToken` (JWT) in preverja podpis, rok, stanje računa ter `token_version`; poslovne storitve pri operaterskih zahtevah preverijo podpis, rok in identiteto. Prvi operater nastane ob prvem zagonu iz okolja, javne registracije ni, vloga je samo `OPERATOR`. Vsak odsek pogleda ima `status` (`OK`, `STALE`, `UNAVAILABLE`) in `asOf`; odsek, ki ne odgovori, je `null` z `UNAVAILABLE`.
+Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izda žeton `accessToken` (JWT) in preverja podpis, rok, stanje računa ter `token_version`; poslovne storitve pri operaterskih zahtevah preverijo podpis, rok in identiteto. Prvi operater nastane ob prvem zagonu iz okolja, javne registracije ni. Vlogi: `ADMIN` sme vse; `VIEWER` sme samo `GET`, vsaka druga metoda vrne 403 `ROLE_FORBIDDEN` (izjemi: odjava in sprememba lastnega gesla). Upravljanje operaterjev (`/api/v1/operators*`) je samo za `ADMIN`. Prvi operater in računi, ustvarjeni pred uvedbo vlog, so `ADMIN`. V tabeli `OPERATOR` pomeni katerokoli vlogo. Vsak odsek pogleda ima `status` (`OK`, `STALE`, `UNAVAILABLE`) in `asOf`; odsek, ki ne odgovori, je `null` z `UNAVAILABLE`.
 
 | Metoda | Pot | Kdo kliče | Opomba | Odgovor |
 |---|---|---|---|---|
@@ -216,23 +217,23 @@ Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izd
 | DELETE | `/api/v1/auth/session` | OPERATOR | odjava: prekliče vse žetone operaterja; ponovitev z istim žetonom 401 | 204 |
 | GET | `/api/v1/auth/me` | OPERATOR | trenutni operater | 200 |
 | PUT | `/api/v1/auth/password` | OPERATOR | menja lastno geslo, prekliče stare žetone in vrne nov; napačno trenutno geslo: 422 z `details` | 200 `TokenOut`; 422 |
-| GET | `/api/v1/operators` | OPERATOR | filter `status`; razvrščeno po e-naslovu | 200 |
-| GET | `/api/v1/operators/{id}` | OPERATOR | | 200; 404 `OPERATOR_NOT_FOUND` |
-| POST | `/api/v1/operators` | OPERATOR | ni idempotenten | 201; 409 `OPERATOR_EMAIL_TAKEN` |
-| PUT | `/api/v1/operators/{id}` | OPERATOR | idempotentna zamenjava `name`, `email` | 200; 404, 409 `OPERATOR_EMAIL_TAKEN` |
-| PUT | `/api/v1/operators/{id}/password` | OPERATOR | ponastavi geslo drugemu operaterju (sebi: `PUT /auth/password`); cilj mora biti `ACTIVE`; zviša njegov `token_version`, zato njegovi obstoječi žetoni dobijo 401 | 204; 404 `OPERATOR_NOT_FOUND`, 409 `OPERATOR_IS_SELF`, 409 `INVALID_STATE_TRANSITION` (cilj ni `ACTIVE`), 422 |
-| DELETE | `/api/v1/operators/{id}` | OPERATOR | logična deaktivacija in preklic žetonov; ponovitev 204 | 204; 404, 409 `OPERATOR_IS_SELF`, `OPERATOR_LAST_ACTIVE` |
+| GET | `/api/v1/operators` | ADMIN | filter `status`; razvrščeno po e-naslovu | 200 |
+| GET | `/api/v1/operators/{id}` | ADMIN | | 200; 404 `OPERATOR_NOT_FOUND` |
+| POST | `/api/v1/operators` | ADMIN | ni idempotenten; brez `role` nastane `VIEWER` | 201; 409 `OPERATOR_EMAIL_TAKEN` |
+| PUT | `/api/v1/operators/{id}` | ADMIN | idempotentna zamenjava `name`, `email`, `role?` (brez: vloga ostane); sprememba vloge prekliče žetone operaterja | 200; 404, 409 `OPERATOR_EMAIL_TAKEN`, `OPERATOR_LAST_ADMIN` |
+| PUT | `/api/v1/operators/{id}/password` | ADMIN | ponastavi geslo drugemu operaterju (sebi: `PUT /auth/password`); cilj mora biti `ACTIVE`; zviša njegov `token_version`, zato njegovi obstoječi žetoni dobijo 401 | 204; 404 `OPERATOR_NOT_FOUND`, 409 `OPERATOR_IS_SELF`, 409 `INVALID_STATE_TRANSITION` (cilj ni `ACTIVE`), 422 |
+| DELETE | `/api/v1/operators/{id}` | ADMIN | logična deaktivacija in preklic žetonov; ponovitev 204 | 204; 404, 409 `OPERATOR_IS_SELF`, `OPERATOR_LAST_ACTIVE`, `OPERATOR_LAST_ADMIN` |
 | GET | `/api/v1/public/machines` | PUBLIC | umaknjeni skriti; `SERVICE` nerazpoložljiv | 200; 429 |
 | GET | `/api/v1/public/machines/{id}/availability` | PUBLIC | brez potekle zaloge in praznih predalov; predal: `slotCode`, `productId`, `productName` (iz Product; `null`, če Product ne odgovori); ob nedosegljivem Inventory `UNAVAILABLE`, ne prazen seznam | 200; 404, 429 |
 | GET | `/api/v1/operator/dashboard` | OPERATOR | avtomati, aktivni alarmi, današnja prodaja | 200 |
 | GET | `/api/v1/operator/machines/{id}/overview` | OPERATOR | avtomat, status, meritve, pragovi, alarmi, predali | 200; 404 |
-| * | `/api/v1/machines` (z `/{id}/keys`), `/products`, `/categories`, `/inventory`, `/measurements`, `/monitoring`, `/alerts`, `/thresholds`, `/sales` (z `/closings`, `/stats/daily`, `/export`; izvoz se posreduje kot CSV z `Content-Disposition`) | OPERATOR | prehodno usmerjanje; veljajo pravila ciljne točke | kot cilj; 504 |
+| * | `/api/v1/machines` (z `/{id}/keys`), `/products`, `/categories`, `/inventory`, `/measurements`, `/monitoring`, `/alerts`, `/thresholds`, `/sales` (z `/closings`, `/stats/daily`, `/export`; izvoz se posreduje kot CSV z `Content-Disposition`) | OPERATOR | prehodno usmerjanje; veljajo pravila ciljne točke; `VIEWER` samo `GET` | kot cilj; 403 `ROLE_FORBIDDEN`; 504 |
 | GET | `/health/live`, `/health/ready` | brez | `ready`: dosegljiva baza gatewaya | 200; 503 |
 
-- `LoginIn`: `email` (največ 254), `password` (največ 128). `TokenOut`: `accessToken`, `tokenType` (`Bearer`), `expiresAt`. JWT uporablja HS256 in skupni `JWT_SECRET`; payload vsebuje `sub` (kanonični UUID operaterja), `name`, `email`, `tokenVersion`, `iat` in `exp`. Žeton velja 8 ur; osvežitve ni. Gateway preverja tudi `tokenVersion` in stanje računa. Poslovne storitve preverijo podpis, prisotnost `exp`, `iat` in `sub`, veljavnost `exp` ter ujemanje `sub` z `X-Operator-Id`; preklica brez baze operaterjev ne preverjajo.
-- `OperatorIn` (POST): `email` (največ 254, enolično ne glede na velike in male črke), `name` (1–100), `password` (12–128). `OperatorUpdate` (PUT): `email`, `name`. `PasswordIn`: `currentPassword`, `newPassword` (12–128). `PasswordResetIn` (PUT `/operators/{id}/password`): `newPassword` (12–128).
-- `OperatorOut`: `id`, `email`, `name`, `status` (`ACTIVE`, `DEACTIVATED`), `createdAt`, `deactivatedAt?`. Geslo ali njegov zgoščen zapis ni v nobenem odgovoru.
-- Operater: `ACTIVE` → `DEACTIVATED` (končno; e-naslov ostane zaseden). Deaktiviran operater se ne more prijaviti, njegovi žetoni so preklicani. Vsaj en aktiven operater vedno ostane.
+- `LoginIn`: `email` (največ 254), `password` (največ 128). `TokenOut`: `accessToken`, `tokenType` (`Bearer`), `expiresAt`. JWT uporablja HS256 in skupni `JWT_SECRET`; payload vsebuje `sub` (kanonični UUID operaterja), `name`, `email`, `role` (`ADMIN` ali `VIEWER`), `tokenVersion`, `iat` in `exp`. Žeton velja 8 ur; osvežitve ni. Žeton brez veljavnega `role` dobi 401 `TOKEN_INVALID`. Gateway preverja tudi `tokenVersion`, stanje računa in vlogo; vloga se ob vsaki zahtevi prebere iz baze in se mora ujemati s claimom. Poslovne storitve preverijo podpis, prisotnost `exp`, `iat` in `sub`, veljavnost `exp` ter ujemanje `sub` z `X-Operator-Id`; preklica brez baze operaterjev ne preverjajo.
+- `OperatorIn` (POST): `email` (največ 254, enolično ne glede na velike in male črke), `name` (1–100), `password` (12–128), `role?` (`ADMIN`, `VIEWER`; privzeto `VIEWER`). `OperatorUpdate` (PUT): `email`, `name`, `role?` (brez: ostane). `PasswordIn`: `currentPassword`, `newPassword` (12–128). `PasswordResetIn` (PUT `/operators/{id}/password`): `newPassword` (12–128).
+- `OperatorOut`: `id`, `email`, `name`, `status` (`ACTIVE`, `DEACTIVATED`), `role`, `createdAt`, `deactivatedAt?`. Geslo ali njegov zgoščen zapis ni v nobenem odgovoru.
+- Operater: `ACTIVE` → `DEACTIVATED` (končno; e-naslov ostane zaseden). Deaktiviran operater se ne more prijaviti, njegovi žetoni so preklicani. Vsaj en aktiven operater in vsaj en aktiven `ADMIN` vedno ostaneta (409 `OPERATOR_LAST_ACTIVE`, `OPERATOR_LAST_ADMIN`).
 - Javni odgovori ne vsebujejo prodaj, alarmov, pragov, meritev, količin, kod serij, ključev ali žetonov. Javni modeli (`PublicMachine`, `PublicAvailability`) so ločeni od internih; pogodbeni test preveri, da imajo samo naštete lastnosti.
 
 ## 10. Skupni artefakt

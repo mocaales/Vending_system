@@ -6,6 +6,7 @@ import bcrypt from "bcrypt";
 import { createPool } from "../src/core/db";
 import { createApp } from "../src/app";
 import { bootstrapOperator } from "../src/auth/service";
+import { migrateTestDb } from "./schema";
 
 let container: StartedPostgreSqlContainer;
 let db: Pool;
@@ -17,26 +18,13 @@ beforeAll(async () => {
   container = await new PostgreSqlContainer("postgres:17-alpine").start();
   db = createPool(container.getConnectionUri());
 
-  await db.query(`
-    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'DEACTIVATED');
-    CREATE TABLE operators (
-      id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      email           TEXT NOT NULL UNIQUE,
-      name            TEXT NOT NULL,
-      password_hash   TEXT NOT NULL,
-      status          operator_status NOT NULL DEFAULT 'ACTIVE',
-      token_version   INTEGER NOT NULL DEFAULT 0,
-      created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-      deactivated_at  TIMESTAMPTZ
-    );
-  `);
+  await migrateTestDb(container.getConnectionUri());
 
   const hash = await bcrypt.hash(PASSWORD, 4); // low rounds for speed in tests
-  await db.query("INSERT INTO operators (email, name, password_hash) VALUES ($1, $2, $3)", [
-    "op@test.com",
-    "Test Op",
-    hash,
-  ]);
+  await db.query(
+    "INSERT INTO operators (email, name, password_hash, role) VALUES ($1, $2, $3, 'ADMIN')",
+    ["op@test.com", "Test Op", hash],
+  );
 
   const app = createApp(db);
   request = supertest(app);
@@ -154,28 +142,15 @@ describe("bootstrapOperator", () => {
   it("creates operator when table is empty", async () => {
     const freshContainer = await new PostgreSqlContainer("postgres:17-alpine").start();
     const freshDb = createPool(freshContainer.getConnectionUri());
-    await freshDb.query(`
-      CREATE TYPE operator_status AS ENUM ('ACTIVE', 'DEACTIVATED');
-      CREATE TABLE operators (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        email TEXT NOT NULL UNIQUE,
-        name TEXT NOT NULL,
-        password_hash TEXT NOT NULL,
-        status operator_status NOT NULL DEFAULT 'ACTIVE',
-        token_version INTEGER NOT NULL DEFAULT 0,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        deactivated_at TIMESTAMPTZ
-      );
-    `);
+    await migrateTestDb(freshContainer.getConnectionUri());
 
     process.env.BOOTSTRAP_OPERATOR_EMAIL = "boot@test.com";
     process.env.BOOTSTRAP_OPERATOR_PASSWORD = "bootstrap-password-123";
 
     await bootstrapOperator(freshDb);
 
-    const { rows } = await freshDb.query("SELECT email FROM operators");
-    expect(rows).toHaveLength(1);
-    expect(rows[0].email).toBe("boot@test.com");
+    const { rows } = await freshDb.query("SELECT email, role FROM operators");
+    expect(rows).toEqual([{ email: "boot@test.com", role: "ADMIN" }]);
 
     await freshDb.end();
     await freshContainer.stop();

@@ -5,10 +5,17 @@ import { config } from "./config";
 import { ApiError } from "./errors";
 import { asyncHandler } from "./asyncHandler";
 
+export const OPERATOR_ROLES = ["ADMIN", "VIEWER"] as const;
+export type OperatorRole = (typeof OPERATOR_ROLES)[number];
+
+export const isOperatorRole = (value: unknown): value is OperatorRole =>
+  typeof value === "string" && (OPERATOR_ROLES as readonly string[]).includes(value);
+
 export interface OperatorPayload {
   sub: string;
   name: string;
   email: string;
+  role: OperatorRole;
   tokenVersion: number;
   iat?: number;
   exp?: number;
@@ -28,6 +35,7 @@ export const verifyToken = (token: string): OperatorPayload => {
     if (
       !decoded.sub ||
       !decoded.name ||
+      !isOperatorRole(decoded.role) ||
       decoded.tokenVersion === undefined ||
       !decoded.iat ||
       !decoded.exp
@@ -50,8 +58,28 @@ export const sanitizeHeaders = (req: Request, _res: Response, next: NextFunction
   next();
 };
 
-export const requireOperator = (db: Pool): RequestHandler =>
-  asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+const READ_METHODS = new Set(["GET", "HEAD"]);
+
+export interface OperatorGuardOptions {
+  /** Only ADMIN may pass, for every method (operator management). */
+  adminOnly?: boolean;
+  /** VIEWER may use non-read methods (own session and own password only). */
+  allowViewerWrite?: boolean;
+}
+
+/** Role of the authenticated operator, as read from the database by requireOperator. */
+export const operatorRole = (res: Response): OperatorRole | undefined => {
+  const role: unknown = res.locals.operatorRole;
+  return isOperatorRole(role) ? role : undefined;
+};
+
+/**
+ * The only operator guard. Verifies the JWT, then reads status, token version and role from
+ * the database on every request; the database role is the authority. VIEWER is read-only
+ * (GET/HEAD) unless allowViewerWrite is set; adminOnly admits ADMIN only.
+ */
+export const requireOperator = (db: Pool, options: OperatorGuardOptions = {}): RequestHandler =>
+  asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const authHeader = req.headers["authorization"];
     if (!authHeader?.startsWith("Bearer ")) {
       next(new ApiError(401, "UNAUTHENTICATED", "Missing authorization header"));
@@ -67,21 +95,36 @@ export const requireOperator = (db: Pool): RequestHandler =>
       return;
     }
 
-    const result = await db.query("SELECT id, status, token_version FROM operators WHERE id = $1", [
-      payload.sub,
-    ]);
+    const result = await db.query(
+      "SELECT id, status, token_version, role FROM operators WHERE id = $1",
+      [payload.sub],
+    );
 
     const operator = result.rows[0];
     if (
       !operator ||
       operator.status !== "ACTIVE" ||
-      operator.token_version !== payload.tokenVersion
+      operator.token_version !== payload.tokenVersion ||
+      operator.role !== payload.role
     ) {
       next(new ApiError(401, "TOKEN_INVALID", "Token revoked or account inactive"));
       return;
     }
 
+    const role: OperatorRole = operator.role;
+    const forbidden =
+      (options.adminOnly && role !== "ADMIN") ||
+      (role === "VIEWER" && !READ_METHODS.has(req.method) && !options.allowViewerWrite);
+    if (forbidden) {
+      next(new ApiError(403, "ROLE_FORBIDDEN", "Operator role does not allow this action"));
+      return;
+    }
+
+    res.locals.operatorRole = role;
     req.headers["x-operator-id"] = payload.sub;
     req.headers["x-service-token"] = config.gatewayServiceToken;
     next();
   });
+
+/** Operator management: ADMIN only. */
+export const requireAdmin = (db: Pool): RequestHandler => requireOperator(db, { adminOnly: true });

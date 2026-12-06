@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { Pool } from "pg";
-import { requireOperator } from "../core/jwt";
+import { requireAdmin, isOperatorRole, OperatorRole } from "../core/jwt";
 import { ApiError } from "../core/errors";
 import { asyncHandler } from "../core/asyncHandler";
 import { uuidParam } from "../core/params";
@@ -28,9 +28,21 @@ const validatePassword = (password: unknown, field = "password"): string => {
   return password;
 };
 
+/** Optional role; undefined means "not given". The OpenAPI enum rejects it first; this is the backstop. */
+const parseRole = (role: unknown): OperatorRole | undefined => {
+  if (role === undefined) return undefined;
+  if (!isOperatorRole(role)) {
+    throw new ApiError(422, "VALIDATION_ERROR", "Invalid role", [
+      { field: "role", issue: "must be ADMIN or VIEWER" },
+    ]);
+  }
+  return role;
+};
+
 export const createOperatorsRouter = (db: Pool): Router => {
   const router = Router();
-  const auth = requireOperator(db);
+  // Operator management is ADMIN only, for every method.
+  const auth = requireAdmin(db);
 
   router.param("id", uuidParam);
 
@@ -67,7 +79,7 @@ export const createOperatorsRouter = (db: Pool): Router => {
     "/api/v1/operators",
     auth,
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-      const { email, name, password } = req.body ?? {};
+      const { email, name, password, role } = req.body ?? {};
       if (!email || !name || !password) {
         return next(
           new ApiError(422, "VALIDATION_ERROR", "email, name and password are required", [
@@ -78,7 +90,13 @@ export const createOperatorsRouter = (db: Pool): Router => {
         );
       }
       validatePassword(password);
-      const operator = await createOperator(db, String(email), String(name), String(password));
+      const operator = await createOperator(
+        db,
+        String(email),
+        String(name),
+        String(password),
+        parseRole(role) ?? "VIEWER",
+      );
       res.status(201).json(operator);
     }),
   );
@@ -87,7 +105,7 @@ export const createOperatorsRouter = (db: Pool): Router => {
     "/api/v1/operators/:id",
     auth,
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-      const { email, name } = req.body ?? {};
+      const { email, name, role } = req.body ?? {};
       if (!email || !name) {
         return next(
           new ApiError(422, "VALIDATION_ERROR", "email and name are required", [
@@ -96,7 +114,9 @@ export const createOperatorsRouter = (db: Pool): Router => {
           ]),
         );
       }
-      res.json(await updateOperator(db, req.params.id, String(email), String(name)));
+      res.json(
+        await updateOperator(db, req.params.id, String(email), String(name), parseRole(role)),
+      );
     }),
   );
 
