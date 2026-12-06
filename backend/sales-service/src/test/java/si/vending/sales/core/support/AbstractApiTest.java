@@ -24,7 +24,8 @@ public abstract class AbstractApiTest {
   public static final String GATEWAY_TOKEN = "gateway-secret-token";
   public static final String INVENTORY_TOKEN = "inventory-secret-token";
 
-  private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
+  protected static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer("postgres:17-alpine");
 
   static {
     POSTGRES.start();
@@ -32,9 +33,7 @@ public abstract class AbstractApiTest {
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-    registry.add("spring.datasource.username", POSTGRES::getUsername);
-    registry.add("spring.datasource.password", POSTGRES::getPassword);
+    DatabaseRoles.register(registry, POSTGRES);
     registry.add("core.service-tokens.gateway", () -> GATEWAY_TOKEN);
     registry.add("core.service-tokens.inventory", () -> INVENTORY_TOKEN);
     // Issue #32: the outbox worker is driven by the tests (OutboxWorker.runOnce), never by a timer.
