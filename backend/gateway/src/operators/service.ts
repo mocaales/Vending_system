@@ -1,6 +1,8 @@
 import bcrypt from "bcrypt";
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { ApiError } from "../core/errors";
+import { withTransaction } from "../core/db";
+import { OperatorRole } from "../core/jwt";
 import { normalizeEmail } from "../core/email";
 import { toOperatorOut } from "./mapper";
 
@@ -11,6 +13,7 @@ interface Operator {
   email: string;
   name: string;
   status: string;
+  role: OperatorRole;
   token_version: number;
   created_at: string;
   deactivated_at: string | null;
@@ -32,7 +35,7 @@ export const listOperators = async (
 
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const { rows: items } = await db.query<Operator>(
-    `SELECT id, email, name, status, token_version, created_at, deactivated_at
+    `SELECT id, email, name, status, role, token_version, created_at, deactivated_at
      FROM operators ${where} ORDER BY email ASC, id ASC
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, limit, offset],
@@ -46,42 +49,93 @@ export const listOperators = async (
 
 export const getOperator = async (db: Pool, id: string) => {
   const { rows } = await db.query<Operator>(
-    "SELECT id, email, name, status, token_version, created_at, deactivated_at FROM operators WHERE id = $1",
+    "SELECT id, email, name, status, role, token_version, created_at, deactivated_at FROM operators WHERE id = $1",
     [id],
   );
   if (!rows[0]) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
   return toOperatorOut(rows[0]);
 };
 
-export const createOperator = async (db: Pool, email: string, name: string, password: string) => {
+const RETURNING =
+  "RETURNING id, email, name, status, role, token_version, created_at, deactivated_at";
+
+const emailTaken = (err: unknown) => (err as { code?: string }).code === "23505";
+
+/**
+ * Locks every ACTIVE operator row (in id order, so concurrent callers cannot deadlock) and
+ * returns their current roles. Demotion and deactivation decide on this locked snapshot,
+ * so two concurrent requests cannot both remove the last active ADMIN or operator.
+ */
+const lockActiveOperators = async (client: PoolClient) => {
+  const { rows } = await client.query<{ id: string; role: OperatorRole }>(
+    "SELECT id, role FROM operators WHERE status = 'ACTIVE' ORDER BY id FOR UPDATE",
+  );
+  return rows;
+};
+
+const countAdmins = (rows: { role: OperatorRole }[]) =>
+  rows.filter((r) => r.role === "ADMIN").length;
+
+const lastAdmin = () =>
+  new ApiError(409, "OPERATOR_LAST_ADMIN", "At least one active ADMIN must remain");
+
+export const createOperator = async (
+  db: Pool,
+  email: string,
+  name: string,
+  password: string,
+  role: OperatorRole = "VIEWER",
+) => {
   const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   try {
     const { rows } = await db.query<Operator>(
-      `INSERT INTO operators (email, name, password_hash)
-       VALUES ($1, $2, $3)
-       RETURNING id, email, name, status, token_version, created_at, deactivated_at`,
-      [normalizeEmail(email), name, hash],
+      `INSERT INTO operators (email, name, password_hash, role)
+       VALUES ($1, $2, $3, $4) ${RETURNING}`,
+      [normalizeEmail(email), name, hash, role],
     );
     return toOperatorOut(rows[0]);
   } catch (err) {
-    if ((err as { code?: string }).code === "23505")
-      throw new ApiError(409, "OPERATOR_EMAIL_TAKEN", "Email already taken");
+    if (emailTaken(err)) throw new ApiError(409, "OPERATOR_EMAIL_TAKEN", "Email already taken");
     throw err;
   }
 };
 
-export const updateOperator = async (db: Pool, id: string, email: string, name: string) => {
+/** role undefined keeps the current role. A role change revokes the operator's tokens. */
+export const updateOperator = async (
+  db: Pool,
+  id: string,
+  email: string,
+  name: string,
+  role?: OperatorRole,
+) => {
   try {
-    const { rows } = await db.query<Operator>(
-      `UPDATE operators SET email = $1, name = $2 WHERE id = $3
-       RETURNING id, email, name, status, token_version, created_at, deactivated_at`,
-      [normalizeEmail(email), name, id],
-    );
-    if (!rows[0]) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
-    return toOperatorOut(rows[0]);
+    return await withTransaction(db, async (client) => {
+      const active = role === undefined ? [] : await lockActiveOperators(client);
+      const { rows } = await client.query<Operator>(
+        "SELECT id, status, role FROM operators WHERE id = $1 FOR UPDATE",
+        [id],
+      );
+      const current = rows[0];
+      if (!current) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
+
+      const roleChanged = role !== undefined && role !== current.role;
+      if (
+        roleChanged &&
+        current.role === "ADMIN" &&
+        current.status === "ACTIVE" &&
+        countAdmins(active) <= 1
+      )
+        throw lastAdmin();
+
+      const { rows: updated } = await client.query<Operator>(
+        `UPDATE operators SET email = $1, name = $2, role = $3,
+         token_version = token_version + $4 WHERE id = $5 ${RETURNING}`,
+        [normalizeEmail(email), name, role ?? current.role, roleChanged ? 1 : 0, id],
+      );
+      return toOperatorOut(updated[0]);
+    });
   } catch (err) {
-    if ((err as { code?: string }).code === "23505")
-      throw new ApiError(409, "OPERATOR_EMAIL_TAKEN", "Email already taken");
+    if (emailTaken(err)) throw new ApiError(409, "OPERATOR_EMAIL_TAKEN", "Email already taken");
     throw err;
   }
 };
@@ -89,21 +143,26 @@ export const updateOperator = async (db: Pool, id: string, email: string, name: 
 export const deactivateOperator = async (db: Pool, id: string, callerId: string): Promise<void> => {
   if (id === callerId) throw new ApiError(409, "OPERATOR_IS_SELF", "Cannot deactivate yourself");
 
-  const { rows } = await db.query<Operator>("SELECT id, status FROM operators WHERE id = $1", [id]);
-  if (!rows[0]) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
-  if (rows[0].status === "DEACTIVATED") return;
+  await withTransaction(db, async (client) => {
+    const active = await lockActiveOperators(client);
+    const { rows } = await client.query<Operator>(
+      "SELECT id, status, role FROM operators WHERE id = $1",
+      [id],
+    );
+    const target = rows[0];
+    if (!target) throw new ApiError(404, "OPERATOR_NOT_FOUND", "Operator not found");
+    if (target.status === "DEACTIVATED") return;
 
-  const { rows: activeCount } = await db.query(
-    "SELECT COUNT(*)::int AS n FROM operators WHERE status = 'ACTIVE'",
-  );
-  if (activeCount[0].n <= 1)
-    throw new ApiError(409, "OPERATOR_LAST_ACTIVE", "Cannot deactivate the last active operator");
+    if (active.length <= 1)
+      throw new ApiError(409, "OPERATOR_LAST_ACTIVE", "Cannot deactivate the last active operator");
+    if (target.role === "ADMIN" && countAdmins(active) <= 1) throw lastAdmin();
 
-  await db.query(
-    `UPDATE operators SET status = 'DEACTIVATED', deactivated_at = now(),
-     token_version = token_version + 1 WHERE id = $1`,
-    [id],
-  );
+    await client.query(
+      `UPDATE operators SET status = 'DEACTIVATED', deactivated_at = now(),
+       token_version = token_version + 1 WHERE id = $1`,
+      [id],
+    );
+  });
 };
 
 export const resetOperatorPassword = async (

@@ -8,9 +8,15 @@ import { cacheKey, remember, recall, _clear } from "../src/operator/sectionCache
 import { errorHandler } from "../src/core/errors";
 
 const id = "00000000-0000-4000-8000-000000000001";
-const token = signToken({ sub: id, name: "Op", email: "op@test.com", tokenVersion: 0 });
+const token = signToken({
+  sub: id,
+  name: "Op",
+  email: "op@test.com",
+  role: "ADMIN",
+  tokenVersion: 0,
+});
 const db = {
-  query: vi.fn(async () => ({ rows: [{ id, status: "ACTIVE", token_version: 0 }] })),
+  query: vi.fn(async () => ({ rows: [{ id, status: "ACTIVE", token_version: 0, role: "ADMIN" }] })),
 } as unknown as Pool;
 const app = express();
 app.use(createOperatorRouter(db));
@@ -117,6 +123,7 @@ describe("composed view contract", () => {
       sub: other,
       name: "Other",
       email: "other@test.com",
+      role: "ADMIN",
       tokenVersion: 0,
     });
     const res = await supertest(app)
@@ -133,8 +140,11 @@ describe("composed view contract", () => {
     process.env.VIEW_STALE_MAX_SECONDS = "172800";
     vi.mocked(Date.now).mockReturnValue(now + 86400000);
     expect(
-      (await dashboard(signToken({ sub: id, name: "Op", email: "op@test.com", tokenVersion: 0 })))
-        .body.sales,
+      (
+        await dashboard(
+          signToken({ sub: id, name: "Op", email: "op@test.com", role: "ADMIN", tokenVersion: 0 }),
+        )
+      ).body.sales,
     ).toMatchObject({ status: "UNAVAILABLE", data: null });
   });
 });

@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import bcrypt from "bcrypt";
 import { createPool } from "../src/core/db";
 import { createApp } from "../src/app";
+import { migrateTestDb } from "./schema";
 
 let container: StartedPostgreSqlContainer;
 let db: Pool;
@@ -53,24 +54,12 @@ beforeAll(async () => {
 
   container = await new PostgreSqlContainer("postgres:17-alpine").start();
   db = createPool(container.getConnectionUri());
-  await db.query(`
-    CREATE TYPE operator_status AS ENUM ('ACTIVE', 'DEACTIVATED');
-    CREATE TABLE operators (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      status operator_status NOT NULL DEFAULT 'ACTIVE',
-      token_version INTEGER NOT NULL DEFAULT 0,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      deactivated_at TIMESTAMPTZ
-    );
-  `);
+  await migrateTestDb(container.getConnectionUri());
   const hash = await bcrypt.hash("password-123", 4);
-  await db.query("INSERT INTO operators (email, name, password_hash) VALUES ($1,$2,$3)", [
-    "op@test.com",
-    "Op",
-    hash,
-  ]);
+  await db.query(
+    "INSERT INTO operators (email, name, password_hash, role) VALUES ($1,$2,$3,'ADMIN')",
+    ["op@test.com", "Op", hash],
+  );
 
   request = supertest(createApp(db));
   const loginRes = await request

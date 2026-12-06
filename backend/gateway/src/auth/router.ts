@@ -53,9 +53,12 @@ export const createAuthRouter = (db: Pool): Router => {
     }),
   );
 
+  // Own session and own password: every role, including VIEWER.
+  const ownAccount = requireOperator(db, { allowViewerWrite: true });
+
   router.delete(
     "/api/v1/auth/session",
-    requireOperator(db),
+    ownAccount,
     asyncHandler(async (req: Request, res: Response) => {
       await revokeSession(db, req.headers["x-operator-id"] as string);
       res.status(204).send();
@@ -64,7 +67,7 @@ export const createAuthRouter = (db: Pool): Router => {
 
   router.put(
     "/api/v1/auth/password",
-    requireOperator(db),
+    ownAccount,
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
       const { currentPassword, newPassword } = req.body ?? {};
       if (!currentPassword || !newPassword) {

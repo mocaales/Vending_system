@@ -5,6 +5,8 @@ info:
   description: >
     API Gateway za sistem prodajnih avtomatov. Izda in preverja JWT (HS256, 8 ur).
     Javne poti ne zahtevajo prijave. Napake: {code, message, traceId, details?}.
+    Vlogi operaterja: ADMIN sme vse; VIEWER samo GET, druge metode vrnejo 403 ROLE_FORBIDDEN
+    (izjemi: odjava in sprememba lastnega gesla). Upravljanje operaterjev samo ADMIN.
 
 servers:
   - url: http://localhost:8080
@@ -30,6 +32,9 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: >
+        Claimi sub, name, email, role, tokenVersion, iat, exp. Žeton brez veljavnega role vrne
+        401 TOKEN_INVALID. Vloga se vsakič prebere iz baze; sprememba vloge prekliče žetone.
     machineKey:
       type: apiKey
       in: header
@@ -80,9 +85,14 @@ components:
           type: string
           format: date-time
 
+    OperatorRole:
+      type: string
+      enum: [ADMIN, VIEWER]
+      description: "ADMIN: vse operacije. VIEWER: samo branje (GET)."
+
     OperatorOut:
       type: object
-      required: [id, email, name, status, createdAt]
+      required: [id, email, name, status, role, createdAt]
       properties:
         id:
           type: string
@@ -95,6 +105,8 @@ components:
         status:
           type: string
           enum: [ACTIVE, DEACTIVATED]
+        role:
+          $ref: "#/components/schemas/OperatorRole"
         createdAt:
           type: string
           format: date-time
@@ -119,6 +131,9 @@ components:
           type: string
           minLength: 12
           maxLength: 128
+        role:
+          $ref: "#/components/schemas/OperatorRole"
+          description: "Neobvezno; privzeto VIEWER (najmanjše pravice)."
 
     OperatorUpdate:
       type: object
@@ -133,6 +148,9 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        role:
+          $ref: "#/components/schemas/OperatorRole"
+          description: "Neobvezno; brez vrednosti vloga ostane. Sprememba prekliče žetone operaterja."
 
     PasswordIn:
       type: object
@@ -473,6 +491,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Vloga ni ADMIN (ROLE_FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
     post:
       tags: [operators]
       summary: Ustvari operaterja
@@ -491,6 +515,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OperatorOut"
+        "403":
+          description: Vloga ni ADMIN (ROLE_FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "409":
           description: E-naslov je zaseden
           content:
@@ -524,6 +554,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OperatorOut"
+        "403":
+          description: Vloga ni ADMIN (ROLE_FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "404":
           description: Operater ni najden
           content:
@@ -555,6 +591,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OperatorOut"
+        "403":
+          description: Vloga ni ADMIN (ROLE_FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "404":
           description: Operater ni najden
           content:
@@ -562,7 +604,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "409":
-          description: E-naslov zaseden
+          description: E-naslov zaseden (OPERATOR_EMAIL_TAKEN) ali degradacija zadnjega aktivnega ADMIN (OPERATOR_LAST_ADMIN)
           content:
             application/json:
               schema:
@@ -582,6 +624,12 @@ paths:
       responses:
         "204":
           description: Deaktiviran
+        "403":
+          description: Vloga ni ADMIN (ROLE_FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "404":
           description: Operater ni najden
           content:
@@ -589,7 +637,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "409":
-          description: Ni mogoče deaktivirati
+          description: Ni mogoče deaktivirati (OPERATOR_IS_SELF, OPERATOR_LAST_ACTIVE, OPERATOR_LAST_ADMIN)
           content:
             application/json:
               schema:
@@ -617,6 +665,12 @@ paths:
       responses:
         "204":
           description: Geslo ponastavljeno
+        "403":
+          description: Vloga ni ADMIN (ROLE_FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "404":
           description: Operater ni najden
           content:
@@ -826,7 +880,7 @@ paths:
         - bearerAuth: []
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/machines/{id}:
     get:
@@ -858,7 +912,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
       summary: "→ Machine Service: DELETE /v1/machines/{id}"
@@ -873,7 +927,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/machines/{id}/status:
     put:
@@ -890,7 +944,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/machines/{id}/keys:
     get:
@@ -922,7 +976,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/machines/{id}/keys/{keyId}:
     delete:
@@ -943,7 +997,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/measurements/{machineId}:
     get:
@@ -975,7 +1029,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/monitoring/{machineId}/status:
     get:
@@ -1021,7 +1075,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/alerts/{id}/resolution:
     put:
@@ -1038,7 +1092,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/thresholds/{machineId}:
     get:
@@ -1070,7 +1124,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
       summary: "→ Monitoring Service: DELETE /v1/thresholds/{machineId}"
@@ -1085,7 +1139,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/products:
     get:
@@ -1107,7 +1161,7 @@ paths:
         - bearerAuth: []
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/products/{id}:
     get:
@@ -1139,7 +1193,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
       summary: "→ Product Service: DELETE /v1/products/{id}"
@@ -1154,7 +1208,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/categories:
     get:
@@ -1176,7 +1230,7 @@ paths:
         - bearerAuth: []
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/categories/{id}:
     get:
@@ -1208,7 +1262,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
       summary: "→ Product Service: DELETE /v1/categories/{id}"
@@ -1223,7 +1277,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/inventory/movements:
     get:
@@ -1247,7 +1301,7 @@ paths:
         - bearerAuth: []
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/inventory/expired:
     delete:
@@ -1259,7 +1313,7 @@ paths:
         - bearerAuth: []
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/inventory/product/{productId}:
     get:
@@ -1333,7 +1387,7 @@ paths:
           schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,8}$" }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
       summary: "→ Inventory Service: DELETE /v1/inventory/{machineId}/{slot}"
@@ -1352,7 +1406,7 @@ paths:
           schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,8}$" }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/inventory/{machineId}/{slot}/threshold:
     put:
@@ -1373,7 +1427,7 @@ paths:
           schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,8}$" }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/sales:
     get:
@@ -1436,7 +1490,7 @@ paths:
         - bearerAuth: []
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
       summary: "→ Sales Service: DELETE /v1/sales/closings"
@@ -1446,7 +1500,7 @@ paths:
         - bearerAuth: []
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/sales/closings/{id}:
     get:
@@ -1478,7 +1532,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
     delete:
       tags: [proxy]
       summary: "→ Sales Service: DELETE /v1/sales/closings/{id}"
@@ -1493,7 +1547,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"
 
   /api/v1/sales/{saleId}:
     get:
@@ -1527,4 +1581,4 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         default:
-          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+          description: "kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT"

@@ -246,6 +246,15 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                /** @description Vloga ni ADMIN (ROLE_FORBIDDEN) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
             };
         };
         put?: never;
@@ -270,6 +279,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["OperatorOut"];
+                    };
+                };
+                /** @description Vloga ni ADMIN (ROLE_FORBIDDEN) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description E-naslov je zaseden */
@@ -326,6 +344,15 @@ export interface paths {
                         "application/json": components["schemas"]["OperatorOut"];
                     };
                 };
+                /** @description Vloga ni ADMIN (ROLE_FORBIDDEN) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
                 /** @description Operater ni najden */
                 404: {
                     headers: {
@@ -362,6 +389,15 @@ export interface paths {
                         "application/json": components["schemas"]["OperatorOut"];
                     };
                 };
+                /** @description Vloga ni ADMIN (ROLE_FORBIDDEN) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
                 /** @description Operater ni najden */
                 404: {
                     headers: {
@@ -371,7 +407,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description E-naslov zaseden */
+                /** @description E-naslov zaseden (OPERATOR_EMAIL_TAKEN) ali degradacija zadnjega aktivnega ADMIN (OPERATOR_LAST_ADMIN) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -402,6 +438,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Vloga ni ADMIN (ROLE_FORBIDDEN) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
                 /** @description Operater ni najden */
                 404: {
                     headers: {
@@ -411,7 +456,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description Ni mogoče deaktivirati */
+                /** @description Ni mogoče deaktivirati (OPERATOR_IS_SELF, OPERATOR_LAST_ACTIVE, OPERATOR_LAST_ADMIN) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -457,6 +502,15 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Vloga ni ADMIN (ROLE_FORBIDDEN) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
                 /** @description Operater ni najden */
                 404: {
@@ -869,7 +923,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -930,7 +984,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -955,7 +1009,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -992,7 +1046,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1055,7 +1109,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1096,7 +1150,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1158,7 +1212,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1271,7 +1325,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1310,7 +1364,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1372,7 +1426,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1397,7 +1451,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1454,7 +1508,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1515,7 +1569,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1540,7 +1594,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1597,7 +1651,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1658,7 +1712,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1683,7 +1737,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1756,7 +1810,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1794,7 +1848,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1934,7 +1988,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1960,7 +2014,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -1998,7 +2052,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -2170,7 +2224,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -2192,7 +2246,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -2252,7 +2306,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -2277,7 +2331,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -2353,7 +2407,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                /** @description kot ciljna storitev; 403 ROLE_FORBIDDEN za VIEWER; 504 UPSTREAM_TIMEOUT */
                 default: {
                     headers: {
                         [name: string]: unknown;
@@ -2394,6 +2448,11 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        /**
+         * @description ADMIN: vse operacije. VIEWER: samo branje (GET).
+         * @enum {string}
+         */
+        OperatorRole: "ADMIN" | "VIEWER";
         OperatorOut: {
             /** Format: uuid */
             id: string;
@@ -2402,6 +2461,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             status: "ACTIVE" | "DEACTIVATED";
+            role: components["schemas"]["OperatorRole"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2412,11 +2472,15 @@ export interface components {
             email: string;
             name: string;
             password: string;
+            /** @description Neobvezno; privzeto VIEWER (najmanjše pravice). */
+            role?: components["schemas"]["OperatorRole"];
         };
         OperatorUpdate: {
             /** Format: email */
             email: string;
             name: string;
+            /** @description Neobvezno; brez vrednosti vloga ostane. Sprememba prekliče žetone operaterja. */
+            role?: components["schemas"]["OperatorRole"];
         };
         PasswordIn: {
             currentPassword: string;

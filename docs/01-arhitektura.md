@@ -641,7 +641,9 @@ Izdelek se sme arhivirati tudi, ko je na zalogi; zaloga v predalih se proda do p
 
 `ACTIVE` → `DEACTIVATED` (končno; e-naslov ostane zaseden). Deaktiviran račun se ne more prijaviti, njegovi žetoni so preklicani.
 
-Odjava, sprememba gesla, ponastavitev gesla in deaktivacija povečajo `token_version` računa; stari žetoni z drugačno verzijo dobijo 401. Ponastavitev gesla drugemu operaterju ne spremeni stanja računa in je dovoljena samo za `ACTIVE` račun (`PUT /api/v1/operators/{id}/password`); na lastnem računu se ne izvede (uporabi `PUT /api/v1/auth/password`).
+Vlogi sta `ADMIN` (vse) in `VIEWER` (samo branje); vlogo določa baza gatewaya, vsaj en aktiven `ADMIN` vedno ostane.
+
+Odjava, sprememba gesla, ponastavitev gesla, sprememba vloge in deaktivacija povečajo `token_version` računa; stari žetoni z drugačno verzijo dobijo 401. Ponastavitev gesla drugemu operaterju ne spremeni stanja računa in je dovoljena samo za `ACTIVE` račun (`PUT /api/v1/operators/{id}/password`); na lastnem računu se ne izvede (uporabi `PUT /api/v1/auth/password`).
 
 ## 7. Varnost
 
