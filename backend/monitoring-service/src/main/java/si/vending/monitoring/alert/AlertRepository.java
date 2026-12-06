@@ -11,6 +11,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import si.vending.monitoring.alert.AlertDtos.AlertOut;
+import si.vending.monitoring.alert.AlertDtos.AlertSlot;
+import si.vending.monitoring.alert.AlertDtos.ExpiringSoonSlot;
 import si.vending.monitoring.alert.AlertDtos.LowStockSlot;
 import si.vending.monitoring.alert.AlertDtos.Notification;
 
@@ -34,59 +36,74 @@ public class AlertRepository {
   }
 
   /** Makes sure the version row exists, then locks it until the end of the transaction. */
-  public long lockReportVersion(UUID machineId) {
+  public long lockReportVersion(UUID machineId, String type) {
     jdbc.sql(
-            "INSERT INTO alert_report_version (machine_id, version) VALUES (:machine, 0)"
-                + " ON CONFLICT (machine_id) DO NOTHING")
+            "INSERT INTO alert_report_version (machine_id, type, version)"
+                + " VALUES (:machine, :type, 0) ON CONFLICT (machine_id, type) DO NOTHING")
         .param("machine", machineId)
+        .param("type", type)
         .update();
     return jdbc.sql(
-            "SELECT version FROM alert_report_version WHERE machine_id = :machine FOR UPDATE")
+            "SELECT version FROM alert_report_version"
+                + " WHERE machine_id = :machine AND type = :type FOR UPDATE")
         .param("machine", machineId)
+        .param("type", type)
         .query(Long.class)
         .single();
   }
 
-  public void setReportVersion(UUID machineId, long version) {
-    jdbc.sql("UPDATE alert_report_version SET version = :version WHERE machine_id = :machine")
+  public void setReportVersion(UUID machineId, String type, long version) {
+    jdbc.sql(
+            "UPDATE alert_report_version SET version = :version"
+                + " WHERE machine_id = :machine AND type = :type")
         .param("version", version)
         .param("machine", machineId)
+        .param("type", type)
         .update();
   }
 
-  /** The id of the active LOW_STOCK alert of the machine, if any. */
-  public Optional<UUID> findActiveLowStockId(UUID machineId) {
+  /** The id of the active alert of the machine and report type, if any. */
+  public Optional<UUID> findActiveId(UUID machineId, String type) {
     return jdbc.sql(
-            "SELECT id FROM alert WHERE machine_id = :machine AND type = 'LOW_STOCK'"
+            "SELECT id FROM alert WHERE machine_id = :machine AND type = :type"
                 + " AND status = 'ACTIVE' FOR UPDATE")
         .param("machine", machineId)
+        .param("type", type)
         .query(UUID.class)
         .optional();
   }
 
-  public void insertLowStock(UUID id, UUID machineId, Instant openedAt) {
+  public void insertReported(UUID id, UUID machineId, String type, Instant openedAt) {
     jdbc.sql(
             "INSERT INTO alert (id, machine_id, type, status, opened_at)"
-                + " VALUES (:id, :machine, 'LOW_STOCK', 'ACTIVE', :opened)")
+                + " VALUES (:id, :machine, :type, 'ACTIVE', :opened)")
         .param("id", id)
         .param("machine", machineId)
+        .param("type", type)
         .param("opened", Timestamp.from(openedAt))
         .update();
   }
 
-  public void replaceSlots(UUID alertId, List<LowStockSlot> slots) {
+  public void replaceSlots(UUID alertId, List<? extends AlertSlot> slots) {
     jdbc.sql("DELETE FROM alert_slot WHERE alert_id = :id").param("id", alertId).update();
     int position = 0;
-    for (LowStockSlot slot : slots) {
+    for (AlertSlot slot : slots) {
+      Integer threshold = slot instanceof LowStockSlot low ? low.lowStockThreshold() : null;
+      String batch = slot instanceof ExpiringSoonSlot e ? e.batchCode() : null;
+      java.sql.Date expiry =
+          slot instanceof ExpiringSoonSlot e ? java.sql.Date.valueOf(e.expiryDate()) : null;
       jdbc.sql(
               "INSERT INTO alert_slot (alert_id, position, slot_code, product_id, quantity,"
-                  + " low_stock_threshold) VALUES (:id, :pos, :code, :product, :quantity, :threshold)")
+                  + " low_stock_threshold, batch_code, expiry_date)"
+                  + " VALUES (:id, :pos, :code, :product, :quantity, :threshold, :batch, :expiry)")
           .param("id", alertId)
           .param("pos", position++)
           .param("code", slot.slotCode())
           .param("product", slot.productId())
           .param("quantity", slot.quantity())
-          .param("threshold", slot.lowStockThreshold())
+          .param("threshold", threshold, java.sql.Types.INTEGER)
+          .param("batch", batch, java.sql.Types.VARCHAR)
+          .param("expiry", expiry, java.sql.Types.DATE)
           .update();
     }
   }
@@ -233,37 +250,49 @@ public class AlertRepository {
     return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
   }
 
-  /** Adds the slot list to the LOW_STOCK alerts of the given page (one query for the page). */
+  private static boolean reported(AlertOut a) {
+    return "LOW_STOCK".equals(a.type()) || "EXPIRING_SOON".equals(a.type());
+  }
+
+  /** Adds the slot list to the reported alerts of the given page (one query for the page). */
   private List<AlertOut> withSlots(List<AlertOut> alerts) {
-    List<UUID> lowStockIds =
-        alerts.stream().filter(a -> "LOW_STOCK".equals(a.type())).map(AlertOut::id).toList();
-    if (lowStockIds.isEmpty()) {
+    List<UUID> ids = alerts.stream().filter(AlertRepository::reported).map(AlertOut::id).toList();
+    if (ids.isEmpty()) {
       return alerts;
     }
-    Map<UUID, List<LowStockSlot>> slots = new HashMap<>();
+    Map<UUID, List<AlertSlot>> slots = new HashMap<>();
     jdbc.sql(
-            "SELECT alert_id, slot_code, product_id, quantity, low_stock_threshold"
-                + " FROM alert_slot WHERE alert_id IN (:ids) ORDER BY alert_id, position")
-        .param("ids", lowStockIds)
+            "SELECT alert_id, slot_code, product_id, quantity, low_stock_threshold, batch_code,"
+                + " expiry_date FROM alert_slot WHERE alert_id IN (:ids)"
+                + " ORDER BY alert_id, position")
+        .param("ids", ids)
         .query((rs, row) -> {
-          slots
-              .computeIfAbsent(rs.getObject("alert_id", UUID.class), k -> new ArrayList<>())
-              .add(
-                  new LowStockSlot(
+          String batch = rs.getString("batch_code");
+          AlertSlot slot =
+              batch == null
+                  ? new LowStockSlot(
                       rs.getString("slot_code"),
                       rs.getObject("product_id", UUID.class),
                       rs.getInt("quantity"),
-                      rs.getInt("low_stock_threshold")));
+                      rs.getInt("low_stock_threshold"))
+                  : new ExpiringSoonSlot(
+                      rs.getString("slot_code"),
+                      rs.getObject("product_id", UUID.class),
+                      batch,
+                      rs.getObject("expiry_date", java.time.LocalDate.class),
+                      rs.getInt("quantity"));
+          slots
+              .computeIfAbsent(rs.getObject("alert_id", UUID.class), k -> new ArrayList<>())
+              .add(slot);
           return null;
         })
         .list();
     return alerts.stream()
-        .map(a ->
-            "LOW_STOCK".equals(a.type()) ? withSlots(a, slots.getOrDefault(a.id(), List.of())) : a)
+        .map(a -> reported(a) ? withSlots(a, slots.getOrDefault(a.id(), List.of())) : a)
         .toList();
   }
 
-  private static AlertOut withSlots(AlertOut a, List<LowStockSlot> slots) {
+  private static AlertOut withSlots(AlertOut a, List<? extends AlertSlot> slots) {
     return new AlertOut(
         a.id(),
         a.machineId(),

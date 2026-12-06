@@ -46,7 +46,7 @@ Telo napake: `message` je kratko angleško besedilo, UI preslika `code` v sloven
 | 409 | `SALE_ID_CONFLICT`, `MEASUREMENT_ID_CONFLICT`, `REFILL_ID_CONFLICT` | isti ID, drugačna vsebina |
 | 409 | `MACHINE_CODE_TAKEN`, `CATEGORY_NAME_TAKEN`, `OPERATOR_EMAIL_TAKEN` | podvojena oznaka, ime kategorije ali e-naslov (tudi deaktiviranega operaterja) |
 | 409 | `MACHINE_RETIRED`, `PRODUCT_ARCHIVED` | urejanje umaknjenega ali arhiviranega |
-| 409 | `INVALID_STATE_TRANSITION`, `ALERT_NOT_ACTIVE`, `ALERT_TYPE_NOT_RESOLVABLE` | nedovoljen prehod stanja; potrditev razrešenega alarma; ročna razrešitev alarma `LOW_STOCK` |
+| 409 | `INVALID_STATE_TRANSITION`, `ALERT_NOT_ACTIVE`, `ALERT_TYPE_NOT_RESOLVABLE` | nedovoljen prehod stanja; potrditev razrešenega alarma; ročna razrešitev alarma `LOW_STOCK` ali `EXPIRING_SOON` |
 | 409 | `SLOT_HAS_OTHER_BATCH`, `SLOT_NOT_EMPTY` | polnitev ali menjava izdelka v nepraznem predalu |
 | 409 | `MACHINE_HAS_STOCK`, `CATEGORY_IN_USE`, `PRODUCT_HAS_OPEN_RECONCILIATION` | umik avtomata z zalogo; izbris kategorije z izdelki; arhivacija izdelka z odprto uskladitvijo |
 | 409 | `KEY_LIMIT_REACHED` | avtomat ima že 3 aktivne ključe |
@@ -108,7 +108,7 @@ Vsa polja so obvezna. `saleId` ustvari simulator in ga hrani do potrjenega sprej
 | DELETE | `/measurements/{machineId}` | OPERATOR | čiščenje; obvezen `before`, starejši od 7 dni; alarmov ne briše; ponovitev 200 z `deleted: 0` | 200 `{deleted}`; 404, 422 |
 | GET | `/monitoring/{machineId}/status` | OPERATOR, frontend-api | `reachability`: `ONLINE`, `OFFLINE`, `UNKNOWN`; zadnja meritev | 200; 404 |
 | GET | `/alerts` | OPERATOR, frontend-api | filtri `machineId`, `status`, `acknowledged`, `type` | 200 |
-| POST | `/alerts` | inventory; samo interno | idempotentno po `version`: starejša ali enaka verzija 200 brez spremembe | 201 / 200; 403 `CALLER_NOT_ALLOWED` |
+| POST | `/alerts` | inventory; samo interno | idempotentno po `version` (ločeno za `LOW_STOCK` in `EXPIRING_SOON`): starejša ali enaka verzija 200 brez spremembe | 201 / 200; 403 `CALLER_NOT_ALLOWED` |
 | PUT | `/alerts/{id}/acknowledgement` | OPERATOR | brez telesa; ponovitev 200 brez spremembe (ohrani prvo potrditev) | 200; 404 `ALERT_NOT_FOUND`, 409 `ALERT_NOT_ACTIVE` |
 | PUT | `/alerts/{id}/resolution` | OPERATOR | ročna razrešitev samo za `TEMPERATURE_HIGH`, `DOOR_OPEN`, `OFFLINE`; ne zahteva potrditve; ponovitev na razrešenem 200 brez spremembe | 200; 404 `ALERT_NOT_FOUND`, 409 `ALERT_TYPE_NOT_RESOLVABLE` |
 | GET | `/thresholds/{machineId}` | OPERATOR | brez shranjenih vrne privzete (`isDefault: true`) | 200; 404 |
@@ -116,11 +116,11 @@ Vsa polja so obvezna. `saleId` ustvari simulator in ga hrani do potrjenega sprej
 | DELETE | `/thresholds/{machineId}` | OPERATOR | ponastavi na privzete; ponovitev 204 | 204; 404 |
 
 - Pragovi (privzeto): `maxTempC` 8.0, `resetTempC` 7.0, `consecutiveReadings` 2, `doorOpenMaxSeconds` 120, `noDataMaxSeconds` 300.
-- Poročilo `POST /alerts`: `machineId`, `type: LOW_STOCK`, `version` (naraščajoče po avtomatu), `slots[{slotCode, productId, quantity, lowStockThreshold}]`. Prazen `slots` razreši alarm. `LOW_STOCK` razrešuje samo Inventory.
+- Poročilo `POST /alerts`: `machineId`, `type` (`LOW_STOCK` ali `EXPIRING_SOON`), `version` (naraščajoče po avtomatu, neodvisno za vsak tip), `slots`. `LOW_STOCK`: `[{slotCode, productId, quantity, lowStockThreshold}]`. `EXPIRING_SOON`: `[{slotCode, productId, batchCode, expiryDate (yyyy-MM-dd), quantity}]`; `batchCode` 1 do 64 znakov. Prazen `slots` razreši alarm. Oba tipa razrešuje samo Inventory; prag opozorila `EXPIRY_WARNING_DAYS` (privzeto 2) je nastavitev Inventoryja.
 - `ResolveIn`: `note?` (največ 500). Potrditev nima telesa; `acknowledgedBy` je `X-Operator-Id`.
 - Alarm: `status` (`ACTIVE`, `RESOLVED`) in potrditev (`acknowledgedAt`, `acknowledgedBy`) sta ločena. Razrešitev: `resolvedAt`, `resolvedBy?`, `resolution` (`AUTO`, `MANUAL`), `resolutionNote?`. Če pogoj po ročni razrešitvi še traja, ga naslednja ocena odpre kot nov alarm. `notification` (`PENDING`, `SENT`, `FAILED`, `attempts`) kaže stanje e-pošte; napaka e-pošte alarma ne spremeni. Pravila odpiranja: [01 §6.2](01-arhitektura.md#62-alarmi).
 - E-pošto alarmov pošlje Monitoring na naslove iz `ALERT_EMAIL_TO` (en ali več, ločenih z vejico; [01 §10](01-arhitektura.md#10-zagon-v-dockerju)).
-- E-pošta `LOW_STOCK` vsebuje nazive izdelkov iz `GET /v1/products/{id}`; če Product ne odgovori, vsebuje `productId` in se ne zadrži.
+- E-pošta `LOW_STOCK` vsebuje nazive izdelkov iz `GET /v1/products/{id}`; če Product ne odgovori, vsebuje `productId` in se ne zadrži. E-pošta `EXPIRING_SOON` vsebuje poleg naziva izdelka še serijo in rok.
 
 - `POST /measurements`: gateway iz ključa naprave nastavi `X-Machine-Id`; `machineId` v telesu mora biti enak, sicer 403 `MACHINE_KEY_MISMATCH`. Neznan avtomat: 422 `REFERENCE_NOT_FOUND`.
 - `GET /measurements/{machineId}` vrne seznam `{items, total, limit, offset}`, najstarejše najprej. Okno `from`–`to` je največ 7 dni; večje okno ali `from` po `to`: 422 `VALIDATION_ERROR`.

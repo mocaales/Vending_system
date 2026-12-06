@@ -164,6 +164,28 @@ class NotificationOutboxTest extends AlertApiTest {
   }
 
   @Test
+  void expiringSoonMailNamesProductBatchAndExpiryDate() throws Exception {
+    post(
+        "/v1/alerts",
+        """
+        {"machineId":"%s","type":"EXPIRING_SOON","version":1,"slots":[
+        {"slotCode":"A1","productId":"%s","batchCode":"L-2026-7","expiryDate":"2026-12-08","quantity":4}]}\
+        """
+            .formatted(machine, MILK),
+        inventory());
+    assertThat(notificationRows()).isEqualTo(1);
+
+    worker.processDue();
+
+    MimeMessage[] received = SMTP.getReceivedMessages();
+    assertThat(received).isNotEmpty();
+    assertThat(received[0].getSubject()).contains("EXPIRING_SOON");
+    assertThat(received[0].getContent().toString())
+        .contains("A1: Mleko 1L, serija L-2026-7, rok 2026-12-08, zaloga 4");
+    assertThat(notification()).containsEntry("status", "SENT");
+  }
+
+  @Test
   void smtpDownRetriesWithBackoffAndSendsAfterRecoveryWithoutTouchingTheAlarm() {
     openTemperatureAlarm();
     SMTP.stop();
