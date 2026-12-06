@@ -120,7 +120,8 @@ class MachineReadTest extends MachineApiTest {
     Map<String, Object> item = (Map<String, Object>) list.items().get(0);
     assertThat(item.keySet())
         .containsExactlyInAnyOrder(
-            "id,code,name,address,latitude,longitude,status,slots,createdAt,updatedAt".split(","));
+            "id,code,name,address,latitude,longitude,status,slots,createdAt,updatedAt,statusReason,serviceUntil"
+                .split(","));
   }
 
   @Test

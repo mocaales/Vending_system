@@ -94,6 +94,7 @@ Vsa polja so obvezna. `saleId` ustvari simulator in ga hrani do potrjenega sprej
 - `GET /machines` `bbox` = `minLon,minLat,maxLon,maxLat` (stopinje WGS84).
 - `PUT /machines/{id}` spremeni `name`, `address`, `latitude`, `longitude`; `code` in predali se ne spremenijo.
 - `PUT /machines/{id}/status` sprejme `ACTIVE` in `SERVICE`. Zahteva `RETIRED` vrne 409 `INVALID_STATE_TRANSITION`; umik je samo `DELETE /machines/{id}`.
+- Telo `PUT /machines/{id}/status`: `status`, `reason?` (največ 200 znakov, brez kontrolnih znakov) in `serviceUntil?` (čas v prihodnosti, največ 90 dni naprej). `reason` in `serviceUntil` sta dovoljena samo s `SERVICE` (sicer 422); ponovni `SERVICE` ju zamenja (izpuščeno pomeni brez). `MachineOut` vrne `statusReason` in `serviceUntil` (oba `null`, kadar status ni `SERVICE`); prehod v `ACTIVE` ali umik ju počisti.
 - `KeyIn`: `label?` (največ 60). `KeyOut`: `keyId`, `label`, `hint` (zadnji 4 znaki), `status` (`ACTIVE`, `REVOKED`), `createdAt`, `revokedAt?`. `KeyCreated` = `KeyOut` + `machineKey` (samo v odgovoru ustvarjanja).
 - Menjava ključa: ustvari nov ključ, nastavi ga v simulatorju, prekliči starega. Aktivnih ključev je največ 3.
 - Status: `ACTIVE`, `SERVICE`, `RETIRED` (končno); brez parametra `status` seznam vrne `ACTIVE` in `SERVICE`. Avtomat se umakne le, če je v Inventory vsaka količina 0 ali ni zapisov; zaloga se prej izprazni (`DELETE /inventory/{machineId}/{slot}`).
