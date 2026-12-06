@@ -30,6 +30,8 @@ class MachineCreatedTest {
             46.5,
             15.6,
             MachineStatus.ACTIVE,
+            null,
+            null,
             List.of(new SlotOut("A1", null)),
             Instant.parse("2026-11-23T10:00:00Z"),
             Instant.parse("2026-11-23T10:00:00Z"));
@@ -50,6 +52,8 @@ class MachineCreatedTest {
             46.5,
             15.6,
             MachineStatus.ACTIVE,
+            null,
+            null,
             List.of(),
             Instant.parse("2026-11-23T10:00:00Z"),
             Instant.parse("2026-11-23T10:00:00Z"));

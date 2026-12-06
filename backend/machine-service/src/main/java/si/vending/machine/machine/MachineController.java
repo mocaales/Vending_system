@@ -172,6 +172,6 @@ public class MachineController {
       operator = true)
   @PutMapping("/{id}/status")
   public MachineOut setStatus(@PathVariable UUID id, @Valid @RequestBody MachineStatusIn body) {
-    return service.setStatus(id, body.status());
+    return service.setStatus(id, body);
   }
 }

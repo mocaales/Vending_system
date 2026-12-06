@@ -2,13 +2,18 @@ package si.vending.sales.sales;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import si.vending.sales.core.ApiException;
 import si.vending.sales.core.Page;
+import si.vending.sales.sales.SaleDtos.DailyStatsOut;
+import si.vending.sales.sales.SaleDtos.DayTotals;
 import si.vending.sales.sales.SaleDtos.ReconciliationIn;
 import si.vending.sales.sales.SaleDtos.ReconciliationState;
 import si.vending.sales.sales.SaleDtos.SaleOut;
@@ -79,6 +84,70 @@ public class SaleQueryService {
   public SalesStatsOut stats(UUID machineId, Instant from, Instant to, int top) {
     Filter filter = filter(machineId, null, from, to, null);
     return new SalesStatsOut(queries.totals(filter), queries.topProducts(filter, top));
+  }
+
+  /** Inclusive UTC date window of the daily statistics and the export; at most 92 days. */
+  public record DayWindow(java.time.LocalDate from, java.time.LocalDate to) {
+    Instant start() {
+      return from.atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+    }
+
+    Instant endExclusive() {
+      return to.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+    }
+  }
+
+  static final int MAX_WINDOW_DAYS = 92;
+  static final String DEFAULT_CURRENCY = "EUR";
+
+  public static DayWindow window(java.time.LocalDate from, java.time.LocalDate to) {
+    if (from == null) {
+      throw ApiException.invalidField("from", "is required.");
+    }
+    if (to == null) {
+      throw ApiException.invalidField("to", "is required.");
+    }
+    checkBound("from", from.atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+    checkBound("to", to.atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+    if (from.isAfter(to)) {
+      throw ApiException.invalidField("from", "must not be after to.");
+    }
+    if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_WINDOW_DAYS) {
+      throw ApiException.invalidField("to", "the window is at most " + MAX_WINDOW_DAYS + " days.");
+    }
+    return new DayWindow(from, to);
+  }
+
+  /**
+   * Every date of the window with each currency seen in it (EUR when there are no sales); days
+   * without sales carry zeros.
+   */
+  @Transactional(readOnly = true)
+  public DailyStatsOut daily(UUID machineId, DayWindow w) {
+    Filter filter = new Filter(machineId, null, w.start(), w.endExclusive(), null);
+    List<DayTotals> found = queries.dailyTotals(filter);
+    java.util.SortedSet<String> currencies = new java.util.TreeSet<>();
+    found.forEach(t -> currencies.add(t.currency()));
+    if (currencies.isEmpty()) {
+      currencies.add(DEFAULT_CURRENCY);
+    }
+    Map<String, DayTotals> byKey = new HashMap<>();
+    found.forEach(t -> byKey.put(t.date() + "|" + t.currency(), t));
+    List<DayTotals> days = new ArrayList<>();
+    for (java.time.LocalDate d = w.from(); !d.isAfter(w.to()); d = d.plusDays(1)) {
+      for (String currency : currencies) {
+        DayTotals t = byKey.get(d + "|" + currency);
+        days.add(t != null ? t : new DayTotals(d, currency, 0, 0, "0.00"));
+      }
+    }
+    return new DailyStatsOut(days, queries.dailyProducts(filter));
+  }
+
+  /** One export page; see {@link SaleQueryRepository#exportPage}. */
+  public List<SaleQueryRepository.ExportRow> exportPage(
+      UUID machineId, DayWindow w, java.time.OffsetDateTime afterAt, UUID afterId, int size) {
+    Filter filter = new Filter(machineId, null, w.start(), w.endExclusive(), null);
+    return queries.exportPage(filter, afterAt, afterId, size);
   }
 
   private static Filter filter(

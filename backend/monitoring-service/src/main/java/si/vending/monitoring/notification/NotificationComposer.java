@@ -6,6 +6,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import si.vending.monitoring.alert.AlertDtos.AlertOut;
+import si.vending.monitoring.alert.AlertDtos.AlertSlot;
+import si.vending.monitoring.alert.AlertDtos.ExpiringSoonSlot;
 import si.vending.monitoring.alert.AlertDtos.LowStockSlot;
 import si.vending.monitoring.measurement.MachineClient;
 
@@ -41,9 +43,12 @@ public class NotificationComposer {
     }
     body.append('\n').append("Odprt (UTC): ").append(alert.openedAt()).append('\n');
     if (alert.slots() != null && !alert.slots().isEmpty()) {
-      body.append("\nPredali z nizko zalogo:\n");
+      body.append(
+          "EXPIRING_SOON".equals(alert.type())
+              ? "\nPredali z izdelki pred potekom roka:\n"
+              : "\nPredali z nizko zalogo:\n");
       Map<UUID, String> names = new HashMap<>();
-      for (LowStockSlot slot : alert.slots()) {
+      for (AlertSlot slot : alert.slots()) {
         String name =
             names.computeIfAbsent(
                 slot.productId(),
@@ -55,15 +60,22 @@ public class NotificationComposer {
                             .map(NotificationComposer::clean)
                             .filter(n -> !n.isEmpty())
                             .orElse(id.toString()));
-        body.append("- ")
-            .append(slot.slotCode())
-            .append(": ")
-            .append(name)
-            .append(", zaloga ")
-            .append(slot.quantity())
-            .append(" (prag ")
-            .append(slot.lowStockThreshold())
-            .append(")\n");
+        body.append("- ").append(slot.slotCode()).append(": ").append(name);
+        if (slot instanceof ExpiringSoonSlot e) {
+          body.append(", serija ")
+              .append(clean(e.batchCode()))
+              .append(", rok ")
+              .append(e.expiryDate())
+              .append(", zaloga ")
+              .append(e.quantity())
+              .append('\n');
+        } else if (slot instanceof LowStockSlot low) {
+          body.append(", zaloga ")
+              .append(low.quantity())
+              .append(" (prag ")
+              .append(low.lowStockThreshold())
+              .append(")\n");
+        }
       }
     }
     return new Mail("[Vending] Alarm " + alert.type() + ": " + machineLabel, body.toString());

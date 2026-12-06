@@ -5,6 +5,9 @@ server:
 spring:
   application:
     name: monitoring-service
+  # Issue #150: the service runs as the restricted runtime role (<service>_app, rows only);
+  # Flyway migrates as the schema owner and creates/updates the runtime role in the callback
+  # DatabaseRuntimeRole.
   datasource:
     url: ${SPRING_DATASOURCE_URL:}
     username: ${SPRING_DATASOURCE_USERNAME:}
@@ -15,6 +18,8 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    user: ${SPRING_FLYWAY_USER:}
+    password: ${SPRING_FLYWAY_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:
