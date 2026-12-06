@@ -52,6 +52,18 @@ class CoreTestController {
     return Map.of("ok", "true");
   }
 
+  @AllowedCallers(value = "gateway", operator = true)
+  @GetMapping("/test/operator-read")
+  Map<String, String> operatorRead() {
+    return Map.of("ok", "true");
+  }
+
+  @AllowedCallers(value = "gateway", operator = true)
+  @PostMapping("/test/operator-write")
+  Map<String, String> operatorWrite() {
+    return Map.of("ok", "true");
+  }
+
   @GetMapping("/test/items")
   Page<Integer> items(@Valid PageParams params) {
     List<Integer> all = IntStream.range(0, TOTAL).boxed().toList();

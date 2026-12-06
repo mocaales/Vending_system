@@ -476,12 +476,12 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Unauthenticated:
-      description: '`UNAUTHENTICATED`: missing or invalid credentials; `TOKEN_EXPIRED`: expired operator JWT; `TOKEN_INVALID`: invalid operator JWT.'
+      description: '`UNAUTHENTICATED`: missing or invalid credentials; `TOKEN_EXPIRED`: expired operator JWT; `TOKEN_INVALID`: invalid operator JWT, including a missing or unknown `role` claim.'
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Forbidden:
-      description: '`FORBIDDEN` or `CALLER_NOT_ALLOWED`.'
+      description: '`FORBIDDEN` or `CALLER_NOT_ALLOWED`; `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`.'
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}

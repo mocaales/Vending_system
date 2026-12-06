@@ -9,10 +9,20 @@ public final class OperatorTokens {
   public static final String SECRET = "test-only-jwt-secret-at-least-32-bytes-long";
 
   public static String bearer(String sub) {
+    return bearer(sub, "ADMIN");
+  }
+
+  /** A valid token for {@code sub}; a {@code null} role leaves the {@code role} claim out. */
+  public static String bearer(String sub, String role) {
+    String roleClaim = role == null ? "" : "\"role\":\"" + role + "\",";
     return "Bearer "
         + token(
             "HS256",
-            "{\"sub\":\"" + sub + "\",\"name\":\"Test operator\",\"iat\":1,\"exp\":4102444800}",
+            "{\"sub\":\""
+                + sub
+                + "\",\"name\":\"Test operator\","
+                + roleClaim
+                + "\"iat\":1,\"exp\":4102444800}",
             SECRET);
   }
 
