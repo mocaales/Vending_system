@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { operatorViewsApi, MachineOverviewOut, GatewayError } from "../api/client";
 import { useProductNames } from "../api/useProductNames";
@@ -6,6 +6,9 @@ import AlertTable from "../components/AlertTable";
 import NavBar from "../components/NavBar";
 import SectionCard from "../components/SectionCard";
 import { formatDateTime, machineStatusLabel, shortId } from "../format";
+
+// Chart code is loaded on demand so the main bundle does not grow.
+const TemperatureChartSection = lazy(() => import("../components/TemperatureChartSection"));
 
 const REACHABILITY = { ONLINE: "Dosegljiv", OFFLINE: "Brez povezave", UNKNOWN: "Še ni meritev" };
 const door = (s: "OPEN" | "CLOSED") => (s === "OPEN" ? "Odprta" : "Zaprta");
@@ -90,6 +93,16 @@ export default function MachineOverviewPage() {
               </div>
             )}
           </SectionCard>
+
+          {id && (
+            <Suspense fallback={<p role="status">Nalagam graf …</p>}>
+              <TemperatureChartSection
+                machineId={id}
+                thresholds={data.thresholds}
+                measurements={data.measurements}
+              />
+            </Suspense>
+          )}
 
           <SectionCard title="Meritve (zadnja ura)" section={data.measurements}>
             {(d) =>
