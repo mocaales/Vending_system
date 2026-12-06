@@ -41,7 +41,8 @@ public class AlertController {
     TEMPERATURE_HIGH,
     DOOR_OPEN,
     OFFLINE,
-    LOW_STOCK
+    LOW_STOCK,
+    EXPIRING_SOON
   }
 
   private final AlertService service;
@@ -79,7 +80,9 @@ public class AlertController {
 
   // The body is read raw and validated by hand (unknown fields, strict integers, limits).
   @Operation(operationId = "reportLowStock", summary = "Report low stock of a machine (internal)")
-  @ApiResponse(responseCode = "201", description = "A new LOW_STOCK alert was opened.")
+  @ApiResponse(
+      responseCode = "201",
+      description = "A new LOW_STOCK or EXPIRING_SOON alert was opened.")
   @ApiResponse(responseCode = "200", description = "Report accepted without opening an alert.")
   @ApiResponse(
       responseCode = "422",

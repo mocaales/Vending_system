@@ -33,6 +33,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return respond(e.status(), e.code(), e.getMessage(), null);
   }
 
+  @ExceptionHandler(FieldValidationException.class)
+  ResponseEntity<Object> handleField(FieldValidationException e) {
+    return validation(List.of(new ApiError.Detail(e.field(), e.getMessage())));
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<Object> handleUnexpected(Exception e) {
     LOG.error("Unhandled exception", e);

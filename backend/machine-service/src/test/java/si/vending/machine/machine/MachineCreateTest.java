@@ -16,7 +16,7 @@ import si.vending.machine.machine.support.MachineFixtures;
 class MachineCreateTest extends MachineApiTest {
 
   private static final String MACHINE_OUT_FIELDS =
-      "id,code,name,address,latitude,longitude,status,slots,createdAt,updatedAt";
+      "id,code,name,address,latitude,longitude,status,slots,createdAt,updatedAt,statusReason,serviceUntil";
 
   @Test
   void createsActiveMachineWithSlotsAndReturnsKeyOnce() {

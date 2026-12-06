@@ -47,7 +47,7 @@ Telo napake: `message` je kratko angleško besedilo, UI preslika `code` v sloven
 | 409 | `SALE_ID_CONFLICT`, `MEASUREMENT_ID_CONFLICT`, `REFILL_ID_CONFLICT` | isti ID, drugačna vsebina |
 | 409 | `MACHINE_CODE_TAKEN`, `CATEGORY_NAME_TAKEN`, `OPERATOR_EMAIL_TAKEN` | podvojena oznaka, ime kategorije ali e-naslov (tudi deaktiviranega operaterja) |
 | 409 | `MACHINE_RETIRED`, `PRODUCT_ARCHIVED` | urejanje umaknjenega ali arhiviranega |
-| 409 | `INVALID_STATE_TRANSITION`, `ALERT_NOT_ACTIVE`, `ALERT_TYPE_NOT_RESOLVABLE` | nedovoljen prehod stanja; potrditev razrešenega alarma; ročna razrešitev alarma `LOW_STOCK` |
+| 409 | `INVALID_STATE_TRANSITION`, `ALERT_NOT_ACTIVE`, `ALERT_TYPE_NOT_RESOLVABLE` | nedovoljen prehod stanja; potrditev razrešenega alarma; ročna razrešitev alarma `LOW_STOCK` ali `EXPIRING_SOON` |
 | 409 | `SLOT_HAS_OTHER_BATCH`, `SLOT_NOT_EMPTY` | polnitev ali menjava izdelka v nepraznem predalu |
 | 409 | `MACHINE_HAS_STOCK`, `CATEGORY_IN_USE`, `PRODUCT_HAS_OPEN_RECONCILIATION` | umik avtomata z zalogo; izbris kategorije z izdelki; arhivacija izdelka z odprto uskladitvijo |
 | 409 | `KEY_LIMIT_REACHED` | avtomat ima že 3 aktivne ključe |
@@ -95,6 +95,7 @@ Vsa polja so obvezna. `saleId` ustvari simulator in ga hrani do potrjenega sprej
 - `GET /machines` `bbox` = `minLon,minLat,maxLon,maxLat` (stopinje WGS84).
 - `PUT /machines/{id}` spremeni `name`, `address`, `latitude`, `longitude`; `code` in predali se ne spremenijo.
 - `PUT /machines/{id}/status` sprejme `ACTIVE` in `SERVICE`. Zahteva `RETIRED` vrne 409 `INVALID_STATE_TRANSITION`; umik je samo `DELETE /machines/{id}`.
+- Telo `PUT /machines/{id}/status`: `status`, `reason?` (največ 200 znakov, brez kontrolnih znakov) in `serviceUntil?` (čas v prihodnosti, največ 90 dni naprej). `reason` in `serviceUntil` sta dovoljena samo s `SERVICE` (sicer 422); ponovni `SERVICE` ju zamenja (izpuščeno pomeni brez). `MachineOut` vrne `statusReason` in `serviceUntil` (oba `null`, kadar status ni `SERVICE`); prehod v `ACTIVE` ali umik ju počisti.
 - `KeyIn`: `label?` (največ 60). `KeyOut`: `keyId`, `label`, `hint` (zadnji 4 znaki), `status` (`ACTIVE`, `REVOKED`), `createdAt`, `revokedAt?`. `KeyCreated` = `KeyOut` + `machineKey` (samo v odgovoru ustvarjanja).
 - Menjava ključa: ustvari nov ključ, nastavi ga v simulatorju, prekliči starega. Aktivnih ključev je največ 3.
 - Status: `ACTIVE`, `SERVICE`, `RETIRED` (končno); brez parametra `status` seznam vrne `ACTIVE` in `SERVICE`. Avtomat se umakne le, če je v Inventory vsaka količina 0 ali ni zapisov; zaloga se prej izprazni (`DELETE /inventory/{machineId}/{slot}`).
@@ -108,7 +109,7 @@ Vsa polja so obvezna. `saleId` ustvari simulator in ga hrani do potrjenega sprej
 | DELETE | `/measurements/{machineId}` | OPERATOR | čiščenje; obvezen `before`, starejši od 7 dni; alarmov ne briše; ponovitev 200 z `deleted: 0` | 200 `{deleted}`; 404, 422 |
 | GET | `/monitoring/{machineId}/status` | OPERATOR, frontend-api | `reachability`: `ONLINE`, `OFFLINE`, `UNKNOWN`; zadnja meritev | 200; 404 |
 | GET | `/alerts` | OPERATOR, frontend-api | filtri `machineId`, `status`, `acknowledged`, `type` | 200 |
-| POST | `/alerts` | inventory; samo interno | idempotentno po `version`: starejša ali enaka verzija 200 brez spremembe | 201 / 200; 403 `CALLER_NOT_ALLOWED` |
+| POST | `/alerts` | inventory; samo interno | idempotentno po `version` (ločeno za `LOW_STOCK` in `EXPIRING_SOON`): starejša ali enaka verzija 200 brez spremembe | 201 / 200; 403 `CALLER_NOT_ALLOWED` |
 | PUT | `/alerts/{id}/acknowledgement` | OPERATOR | brez telesa; ponovitev 200 brez spremembe (ohrani prvo potrditev) | 200; 404 `ALERT_NOT_FOUND`, 409 `ALERT_NOT_ACTIVE` |
 | PUT | `/alerts/{id}/resolution` | OPERATOR | ročna razrešitev samo za `TEMPERATURE_HIGH`, `DOOR_OPEN`, `OFFLINE`; ne zahteva potrditve; ponovitev na razrešenem 200 brez spremembe | 200; 404 `ALERT_NOT_FOUND`, 409 `ALERT_TYPE_NOT_RESOLVABLE` |
 | GET | `/thresholds/{machineId}` | OPERATOR | brez shranjenih vrne privzete (`isDefault: true`) | 200; 404 |
@@ -116,11 +117,11 @@ Vsa polja so obvezna. `saleId` ustvari simulator in ga hrani do potrjenega sprej
 | DELETE | `/thresholds/{machineId}` | OPERATOR | ponastavi na privzete; ponovitev 204 | 204; 404 |
 
 - Pragovi (privzeto): `maxTempC` 8.0, `resetTempC` 7.0, `consecutiveReadings` 2, `doorOpenMaxSeconds` 120, `noDataMaxSeconds` 300.
-- Poročilo `POST /alerts`: `machineId`, `type: LOW_STOCK`, `version` (naraščajoče po avtomatu), `slots[{slotCode, productId, quantity, lowStockThreshold}]`. Prazen `slots` razreši alarm. `LOW_STOCK` razrešuje samo Inventory.
+- Poročilo `POST /alerts`: `machineId`, `type` (`LOW_STOCK` ali `EXPIRING_SOON`), `version` (naraščajoče po avtomatu, neodvisno za vsak tip), `slots`. `LOW_STOCK`: `[{slotCode, productId, quantity, lowStockThreshold}]`. `EXPIRING_SOON`: `[{slotCode, productId, batchCode, expiryDate (yyyy-MM-dd), quantity}]`; `batchCode` 1 do 64 znakov. Prazen `slots` razreši alarm. Oba tipa razrešuje samo Inventory; prag opozorila `EXPIRY_WARNING_DAYS` (privzeto 2) je nastavitev Inventoryja.
 - `ResolveIn`: `note?` (največ 500). Potrditev nima telesa; `acknowledgedBy` je `X-Operator-Id`.
 - Alarm: `status` (`ACTIVE`, `RESOLVED`) in potrditev (`acknowledgedAt`, `acknowledgedBy`) sta ločena. Razrešitev: `resolvedAt`, `resolvedBy?`, `resolution` (`AUTO`, `MANUAL`), `resolutionNote?`. Če pogoj po ročni razrešitvi še traja, ga naslednja ocena odpre kot nov alarm. `notification` (`PENDING`, `SENT`, `FAILED`, `attempts`) kaže stanje e-pošte; napaka e-pošte alarma ne spremeni. Pravila odpiranja: [01 §6.2](01-arhitektura.md#62-alarmi).
 - E-pošto alarmov pošlje Monitoring na naslove iz `ALERT_EMAIL_TO` (en ali več, ločenih z vejico; [01 §10](01-arhitektura.md#10-zagon-v-dockerju)).
-- E-pošta `LOW_STOCK` vsebuje nazive izdelkov iz `GET /v1/products/{id}`; če Product ne odgovori, vsebuje `productId` in se ne zadrži.
+- E-pošta `LOW_STOCK` vsebuje nazive izdelkov iz `GET /v1/products/{id}`; če Product ne odgovori, vsebuje `productId` in se ne zadrži. E-pošta `EXPIRING_SOON` vsebuje poleg naziva izdelka še serijo in rok.
 
 - `POST /measurements`: gateway iz ključa naprave nastavi `X-Machine-Id`; `machineId` v telesu mora biti enak, sicer 403 `MACHINE_KEY_MISMATCH`. Neznan avtomat: 422 `REFERENCE_NOT_FOUND`.
 - `GET /measurements/{machineId}` vrne seznam `{items, total, limit, offset}`, najstarejše najprej. Okno `from`–`to` je največ 7 dni; večje okno ali `from` po `to`: 422 `VALIDATION_ERROR`.
@@ -181,6 +182,8 @@ Predal je `(machineId, slot)`, kjer je `slot` = `slotCode`. Prazen predal nima i
 | GET | `/sales/{saleId}` | OPERATOR, frontend-api | vključuje stanje uskladitve | 200; 404 `SALE_NOT_FOUND` |
 | GET | `/sales/stats` | OPERATOR, frontend-api | `from`, `to`, `top` (privzeto 5, največ 20) | 200 |
 | GET | `/sales/stats/{machineId}` | OPERATOR, frontend-api | statistika avtomata | 200 |
+| GET | `/sales/stats/daily` | OPERATOR, frontend-api | obvezna `from`, `to` (datuma UTC, oba vključena, največ 92 dni), `machineId?` | 200; 422 `VALIDATION_ERROR` |
+| GET | `/sales/export` | OPERATOR, frontend-api | enaki parametri; `text/csv` (UTF-8), `Content-Disposition: attachment; filename="prodaja_<from>_<to>.csv"` | 200; 422 `VALIDATION_ERROR` |
 | PUT | `/sales/{saleId}/reconciliation` | OPERATOR | `NEEDS_RECONCILIATION` → `RESOLVED`; isto telo na rešeni prodaji 200; drugo telo 409 | 200; 404 `SALE_NOT_FOUND`, 409 `INVALID_STATE_TRANSITION` |
 | POST | `/sales/closings` | OPERATOR | ni idempotenten; ustvari `DRAFT` z izračunanimi vsotami; neznan `machineId` da `DRAFT` z ničelnimi vsotami (Sales ne kliče Machine) | 201; 409 `CLOSING_EXISTS`, 422 |
 | GET | `/sales/closings` | OPERATOR, frontend-api | filtri `from`, `to` (datum), `machineId`, `status` | 200 |
@@ -189,7 +192,7 @@ Predal je `(machineId, slot)`, kjer je `slot` = `slotCode`. Prazen predal nima i
 | DELETE | `/sales/closings/{id}` | OPERATOR | trajen izbris samo `DRAFT`; ponovitev 404 | 204; 404 `CLOSING_NOT_FOUND`, 409 `CLOSING_CONFIRMED` |
 | DELETE | `/sales/closings` | OPERATOR | obvezen `date`; izbriše vse `DRAFT` tega dne, potrjene preskoči; ponovitev 200 z `deleted: 0` | 200 `{deleted}`; 422 |
 
-- Statične poti (`stats`, `closings`) so registrirane pred `/sales/{saleId}`.
+- Statične poti (`stats`, `export`, `closings`) so registrirane pred `/sales/{saleId}`.
 - `X-Machine-Id` nastavi gateway iz ključa avtomata; `machineId` v telesu mora ustrezati (sicer 403, glej tabelo).
 - Ob sprejemu Sales preveri izdelek in predal (neznan: 422). Če Product ali Inventory ne odgovori: 503, nič se ne shrani, simulator ponovi z istim `saleId`.
 - Prodaja je nespremenljiva, spreminja se samo stanje uskladitve (`inventory.state`: `PENDING`, `APPLIED`, `NEEDS_RECONCILIATION`, `RESOLVED`). Edini ročni prehod: `NEEDS_RECONCILIATION` → `RESOLVED` (končno); iz `PENDING` in `APPLIED` je 409 `INVALID_STATE_TRANSITION`. Filter `reconciliation` sprejme ta štiri stanja.
@@ -197,6 +200,8 @@ Predal je `(machineId, slot)`, kjer je `slot` = `slotCode`. Prazen predal nima i
 - `ReconciliationIn`: `resolution` (`ADJUSTED`: zaloga je bila popravljena v Inventory; `WRITTEN_OFF`: razlika se sprejme brez popravka), `note` (1–500). Sales zaloge ne spreminja. `reconciliation?` vsebuje `resolution`, `note`, `resolvedAt`, `resolvedBy`.
 - Časovni filtri: pri prodajah in statistiki sta `from`/`to` `date-time` (pri prodajah `from` vključen, `to` izključen); pri zaključkih sta `from`/`to` datuma, oba vključena.
 - Statistika avtomata (`GET /sales/stats/{machineId}`) brez prodaj vrne prazen `totals` in `topProducts`, zaključek za tak avtomat ima ničelne zneske; Sales ne kliče Machine.
+- Dnevna serija (`/sales/stats/daily`): `days[{date, currency, salesCount, quantity, turnover}]` vsebuje vsak datum obdobja za vsako valuto v obdobju, dnevi brez prodaje imajo ničle; brez prodaj v obdobju je vsak datum enkrat z valuto `EUR`. `products[{date, productId, quantity, turnover}]` samo za dneve s prodajo.
+- Izvoz (`/sales/export`) se pretaka po straneh (RFC 4180, glava `saleId,occurredAt,machineId,slotId,productId,quantity,unitPricePaid,currency,paymentMethod,inventoryState`); neveljavno obdobje je JSON napaka 422 pred prvim bajtom.
 - `SalesStatsOut`: `totals[{currency, salesCount, quantity, turnover}]`, `topProducts[{productId, quantity, turnover}]`.
 - Dnevni zaključek: `ClosingIn` (POST): `date` (UTC dan pred današnjim), `machineId?` (brez: vsi avtomati), `note?` (največ 500). `ClosingUpdate` (PUT): `note?`, `status` (`DRAFT` ali `CONFIRMED`). `ClosingOut`: `id`, `date`, `machineId?`, `status`, `note`, `totals[{currency, salesCount, quantity, turnover}]`, `openReconciliations`, `createdAt`, `createdBy`, `updatedAt`, `confirmedAt?`, `confirmedBy?`.
 - En zaključek na par (`date`, `machineId`); vsote so posnetek prodaj z `occurredAt` v tem dnevu. Stanje: `DRAFT` → `CONFIRMED` (končno; potrditev zahteva `openReconciliations` = 0 in še zadnji preračun). Poznejša prodaja potrjenih vsot ne spremeni.
@@ -222,7 +227,7 @@ Gateway ima lastno bazo samo za račune operaterjev; poslovnih zapisov nima. Izd
 | GET | `/api/v1/operator/dashboard` | OPERATOR | avtomati, aktivni alarmi, današnja prodaja | 200 |
 | GET | `/api/v1/operator/machines/{id}/overview` | OPERATOR | avtomat, status, meritve, pragovi, alarmi, predali | 200; 404 |
 | GET | `/api/v1/operator/events` | OPERATOR | tok `text/event-stream` (UI: `fetch` z žetonom); dogodki `alert`, `sale`, `degraded`, `heartbeat` | 200; 401, 429 `TOO_MANY_CONNECTIONS` |
-| * | `/api/v1/machines` (z `/{id}/keys`), `/products`, `/categories`, `/inventory`, `/measurements`, `/monitoring`, `/alerts`, `/thresholds`, `/sales` (z `/closings`) | OPERATOR | prehodno usmerjanje; veljajo pravila ciljne točke; `VIEWER` samo `GET` | kot cilj; 403 `ROLE_FORBIDDEN`; 504 |
+| * | `/api/v1/machines` (z `/{id}/keys`), `/products`, `/categories`, `/inventory`, `/measurements`, `/monitoring`, `/alerts`, `/thresholds`, `/sales` (z `/closings`, `/stats/daily`, `/export`; izvoz se posreduje kot CSV z `Content-Disposition`) | OPERATOR | prehodno usmerjanje; veljajo pravila ciljne točke; `VIEWER` samo `GET` | kot cilj; 403 `ROLE_FORBIDDEN`; 504 |
 | GET | `/health/live`, `/health/ready` | brez | `ready`: dosegljiva baza gatewaya | 200; 503 |
 
 - `LoginIn`: `email` (največ 254), `password` (največ 128). `TokenOut`: `accessToken`, `tokenType` (`Bearer`), `expiresAt`. JWT uporablja HS256 in skupni `JWT_SECRET`; payload vsebuje `sub` (kanonični UUID operaterja), `name`, `email`, `role` (`ADMIN` ali `VIEWER`), `tokenVersion`, `iat` in `exp`. Žeton velja 8 ur; osvežitve ni. Žeton brez veljavnega `role` dobi 401 `TOKEN_INVALID`. Gateway preverja tudi `tokenVersion`, stanje računa in vlogo; vloga se ob vsaki zahtevi prebere iz baze in se mora ujemati s claimom. Poslovne storitve preverijo podpis, prisotnost `exp`, `iat` in `sub`, veljavnost `exp` ter ujemanje `sub` z `X-Operator-Id`; preklica brez baze operaterjev ne preverjajo.
@@ -246,5 +251,5 @@ Vsaka komponenta ima vsaj dve lastni točki GET, POST, PUT in DELETE. Prehodno u
 | Monitoring | `/measurements/{machineId}`, `/monitoring/{machineId}/status`, `/alerts`, `/thresholds/{machineId}` | `/measurements`, `/alerts` | `/alerts/{id}/acknowledgement`, `/alerts/{id}/resolution`, `/thresholds/{machineId}` | `/thresholds/{machineId}`, `/measurements/{machineId}` |
 | Product | `/products`, `/products/{id}`, `/categories`, `/categories/{id}` | `/products`, `/categories` | `/products/{id}`, `/categories/{id}` | `/products/{id}`, `/categories/{id}` |
 | Inventory | `/inventory/{machineId}`, `/inventory/product/{productId}`, `/inventory/{machineId}/{slot}`, `/inventory/movements` | `/inventory/{machineId}/{slot}/decrease`, `/inventory/refill` | `/inventory/{machineId}/{slot}`, `/inventory/{machineId}/{slot}/threshold` | `/inventory/{machineId}/{slot}`, `/inventory/expired` |
-| Sales | `/sales`, `/sales/{saleId}`, `/sales/stats`, `/sales/stats/{machineId}`, `/sales/closings`, `/sales/closings/{id}` | `/sales`, `/sales/closings` | `/sales/{saleId}/reconciliation`, `/sales/closings/{id}` | `/sales/closings/{id}`, `/sales/closings` |
+| Sales | `/sales`, `/sales/{saleId}`, `/sales/stats`, `/sales/stats/{machineId}`, `/sales/stats/daily`, `/sales/export`, `/sales/closings`, `/sales/closings/{id}` | `/sales`, `/sales/closings` | `/sales/{saleId}/reconciliation`, `/sales/closings/{id}` | `/sales/closings/{id}`, `/sales/closings` |
 | Gateway | `/auth/me`, `/operators`, `/operators/{id}`, `/public/machines`, `/public/machines/{id}/availability`, `/operator/dashboard`, `/operator/machines/{id}/overview` | `/auth/login`, `/operators` | `/auth/password`, `/operators/{id}`, `/operators/{id}/password` | `/auth/session`, `/operators/{id}` |

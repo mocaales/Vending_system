@@ -33,7 +33,8 @@ class MachineStatusTest extends MachineApiTest {
 
     assertThat(response.json().keySet())
         .containsExactlyInAnyOrder(
-            "id,code,name,address,latitude,longitude,status,slots,createdAt,updatedAt".split(","));
+            "id,code,name,address,latitude,longitude,status,slots,createdAt,updatedAt,statusReason,serviceUntil"
+                .split(","));
   }
 
   @Test

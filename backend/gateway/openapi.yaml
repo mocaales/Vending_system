@@ -1495,6 +1495,39 @@ paths:
         default:
           description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
 
+  /api/v1/sales/stats/daily:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales/stats/daily"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/sales/export:
+    get:
+      tags: [proxy]
+      summary: "→ Sales Service: GET /v1/sales/export"
+      description: "Prehodna pot. Parametri in napake po backend/sales-service/openapi.yaml. Uspešen odgovor je CSV, ki se posreduje brez spremembe vključno z Content-Disposition."
+      x-target: sales
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "CSV izvoz prodaj"
+          headers:
+            Content-Disposition:
+              description: "attachment; filename=... (ime datoteke iz Sales Service)"
+              schema: { type: string }
+          content:
+            text/csv:
+              schema: { type: string }
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
   /api/v1/sales/stats/{machineId}:
     get:
       tags: [proxy]

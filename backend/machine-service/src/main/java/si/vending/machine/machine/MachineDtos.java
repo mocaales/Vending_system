@@ -37,7 +37,10 @@ public final class MachineDtos {
       @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
       @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {}
 
-  public record MachineStatusIn(@NotNull MachineStatus status) {}
+  public record MachineStatusIn(
+      @NotNull MachineStatus status,
+      @Size(max = 200) @NoControlChars String reason,
+      Instant serviceUntil) {}
 
   public record MachineOut(
       UUID id,
@@ -47,6 +50,8 @@ public final class MachineDtos {
       double latitude,
       double longitude,
       MachineStatus status,
+      String statusReason,
+      Instant serviceUntil,
       List<SlotOut> slots,
       Instant createdAt,
       Instant updatedAt) {
@@ -60,6 +65,8 @@ public final class MachineDtos {
           m.latitude(),
           m.longitude(),
           m.status(),
+          m.statusReason(),
+          m.serviceUntil(),
           m.slots().stream().map(s -> new SlotOut(s.slotCode(), s.label())).toList(),
           m.createdAt(),
           m.updatedAt());
@@ -75,6 +82,8 @@ public final class MachineDtos {
       double latitude,
       double longitude,
       MachineStatus status,
+      String statusReason,
+      Instant serviceUntil,
       List<SlotOut> slots,
       Instant createdAt,
       Instant updatedAt,
@@ -102,6 +111,8 @@ public final class MachineDtos {
           m.latitude(),
           m.longitude(),
           m.status(),
+          m.statusReason(),
+          m.serviceUntil(),
           m.slots(),
           m.createdAt(),
           m.updatedAt(),

@@ -62,6 +62,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sales/stats/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily sales series
+         * @description Static path, distinct from `/v1/sales/stats/{machineId}`. `from` and `to` are UTC dates, both
+         *     inclusive, at most 92 days. Every date of the window is present for each currency seen in
+         *     it; days without sales carry zeros. A window without any sale yields each date once with
+         *     currency `EUR` and zeros.
+         */
+        get: operations["getDailySalesStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export sales as CSV
+         * @description Static path, distinct from `/v1/sales/{saleId}`. Streamed page by page, ordered by
+         *     `occurredAt`, `saleId`. Columns: `saleId,occurredAt,machineId,slotId,productId,quantity,`
+         *     `unitPricePaid,currency,paymentMethod,inventoryState`; RFC 4180 quoting, CRLF line ends.
+         *     Same window rules as the daily statistics; a rejected request is a JSON error.
+         */
+        get: operations["exportSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sales/stats/{machineId}": {
         parameters: {
             query?: never;
@@ -354,6 +400,28 @@ export interface components {
             totals: components["schemas"]["Totals"][];
             topProducts: components["schemas"]["TopProduct"][];
         };
+        DayTotals: {
+            /** Format: date */
+            date: string;
+            currency: components["schemas"]["Currency"];
+            salesCount: number;
+            quantity: number;
+            turnover: components["schemas"]["Money"];
+        };
+        DayProduct: {
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            productId: string;
+            quantity: number;
+            turnover: components["schemas"]["Money"];
+        };
+        DailyStatsOut: {
+            /** @description Sorted by date, then currency; every date of the window. */
+            days: components["schemas"]["DayTotals"][];
+            /** @description Only days with sales; sorted by date, quantity (descending), productId. */
+            products: components["schemas"]["DayProduct"][];
+        };
         ClosingIn: {
             /**
              * Format: date
@@ -499,6 +567,11 @@ export interface components {
         StatsFrom: string;
         /** @description Count sales with `occurredAt` before this time. */
         StatsTo: string;
+        /** @description First UTC date of the window, inclusive. */
+        DayFrom: string;
+        /** @description Last UTC date of the window, inclusive; at most 92 days after `from`. */
+        DayTo: string;
+        OptionalMachineId: string;
         /** @description Maximum number of entries in `topProducts`. */
         Top: number;
         Limit: number;
@@ -655,6 +728,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalesStatsOut"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["DependencyUnavailable"];
+            504: components["responses"]["UpstreamTimeout"];
+        };
+    };
+    getDailySalesStats: {
+        parameters: {
+            query: {
+                /** @description First UTC date of the window, inclusive. */
+                from: components["parameters"]["DayFrom"];
+                /** @description Last UTC date of the window, inclusive; at most 92 days after `from`. */
+                to: components["parameters"]["DayTo"];
+                machineId?: components["parameters"]["OptionalMachineId"];
+            };
+            header?: {
+                /** @description Trace id created at the gateway and propagated between services. */
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daily totals and per-product figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyStatsOut"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["DependencyUnavailable"];
+            504: components["responses"]["UpstreamTimeout"];
+        };
+    };
+    exportSales: {
+        parameters: {
+            query: {
+                /** @description First UTC date of the window, inclusive. */
+                from: components["parameters"]["DayFrom"];
+                /** @description Last UTC date of the window, inclusive; at most 92 days after `from`. */
+                to: components["parameters"]["DayTo"];
+                machineId?: components["parameters"]["OptionalMachineId"];
+            };
+            header?: {
+                /** @description Trace id created at the gateway and propagated between services. */
+                "X-Trace-Id"?: components["parameters"]["TraceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file with a header row. */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="prodaja_<from>_<to>.csv"` */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             400: components["responses"]["BadRequest"];

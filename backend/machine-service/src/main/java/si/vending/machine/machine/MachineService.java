@@ -16,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import si.vending.machine.core.ApiException;
+import si.vending.machine.core.FieldValidationException;
 import si.vending.machine.core.Page;
 import si.vending.machine.machine.MachineDtos.KeyCreated;
 import si.vending.machine.machine.MachineDtos.KeyIn;
@@ -25,6 +26,7 @@ import si.vending.machine.machine.MachineDtos.MachineCreate;
 import si.vending.machine.machine.MachineDtos.MachineCreated;
 import si.vending.machine.machine.MachineDtos.MachineKeyVerifyOut;
 import si.vending.machine.machine.MachineDtos.MachineOut;
+import si.vending.machine.machine.MachineDtos.MachineStatusIn;
 import si.vending.machine.machine.MachineDtos.MachineUpdate;
 
 @Service
@@ -45,6 +47,8 @@ public class MachineService {
     this.inventory = inventory;
     this.tx = new TransactionTemplate(transactionManager);
   }
+
+  private static final int MAX_SERVICE_DAYS = 90;
 
   private static Instant now() {
     return Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -170,7 +174,24 @@ public class MachineService {
   }
 
   @Transactional
-  public MachineOut setStatus(UUID id, MachineStatus target) {
+  public MachineOut setStatus(UUID id, MachineStatusIn in) {
+    MachineStatus target = in.status();
+    Instant now = now();
+    // Blank reason counts as no reason.
+    String reason = in.reason() == null || in.reason().isBlank() ? null : in.reason().strip();
+    Instant until = in.serviceUntil();
+    if (target != MachineStatus.SERVICE) {
+      if (in.reason() != null) {
+        throw new FieldValidationException("reason", "Allowed only with status SERVICE.");
+      }
+      if (until != null) {
+        throw new FieldValidationException("serviceUntil", "Allowed only with status SERVICE.");
+      }
+    } else if (until != null
+        && (!until.isAfter(now) || until.isAfter(now.plus(MAX_SERVICE_DAYS, ChronoUnit.DAYS)))) {
+      throw new FieldValidationException(
+          "serviceUntil", "Must be in the future and at most " + MAX_SERVICE_DAYS + " days ahead.");
+    }
     Machine machine = machines.findForUpdate(id).orElseThrow(MachineService::notFound);
     if (machine.status() == MachineStatus.RETIRED) {
       throw retired();
@@ -182,7 +203,11 @@ public class MachineService {
           "Use DELETE /v1/machines/{id} to retire a machine.");
     }
     if (machine.status() != target) {
-      machine.changeStatus(target, now());
+      machine.changeStatus(target, now);
+    }
+    if (target == MachineStatus.SERVICE) {
+      machine.replaceServiceInfo(
+          reason, until == null ? null : until.truncatedTo(ChronoUnit.MICROS), now);
     }
     return MachineOut.of(machine);
   }
