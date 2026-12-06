@@ -74,6 +74,28 @@ export const operatorRole = (res: Response): OperatorRole | undefined => {
 };
 
 /**
+ * True while the account is ACTIVE and its token version and role still equal the token's.
+ * The database is the authority; a revoked or changed account makes every old token invalid.
+ */
+export const isOperatorCurrent = async (db: Pool, payload: OperatorPayload): Promise<boolean> => {
+  const result = await db.query(
+    "SELECT id, status, token_version, role FROM operators WHERE id = $1",
+    [payload.sub],
+  );
+  const operator = result.rows[0];
+  return (
+    !!operator &&
+    operator.status === "ACTIVE" &&
+    operator.token_version === payload.tokenVersion &&
+    operator.role === payload.role
+  );
+};
+
+/** Payload of the token the guard accepted. */
+export const operatorPayload = (res: Response): OperatorPayload | undefined =>
+  res.locals.operatorPayload as OperatorPayload | undefined;
+
+/**
  * The only operator guard. Verifies the JWT, then reads status, token version and role from
  * the database on every request; the database role is the authority. VIEWER is read-only
  * (GET/HEAD) unless allowViewerWrite is set; adminOnly admits ADMIN only.
@@ -95,23 +117,12 @@ export const requireOperator = (db: Pool, options: OperatorGuardOptions = {}): R
       return;
     }
 
-    const result = await db.query(
-      "SELECT id, status, token_version, role FROM operators WHERE id = $1",
-      [payload.sub],
-    );
-
-    const operator = result.rows[0];
-    if (
-      !operator ||
-      operator.status !== "ACTIVE" ||
-      operator.token_version !== payload.tokenVersion ||
-      operator.role !== payload.role
-    ) {
+    if (!(await isOperatorCurrent(db, payload))) {
       next(new ApiError(401, "TOKEN_INVALID", "Token revoked or account inactive"));
       return;
     }
 
-    const role: OperatorRole = operator.role;
+    const role: OperatorRole = payload.role;
     const forbidden =
       (options.adminOnly && role !== "ADMIN") ||
       (role === "VIEWER" && !READ_METHODS.has(req.method) && !options.allowViewerWrite);
@@ -121,6 +132,7 @@ export const requireOperator = (db: Pool, options: OperatorGuardOptions = {}): R
     }
 
     res.locals.operatorRole = role;
+    res.locals.operatorPayload = payload;
     req.headers["x-operator-id"] = payload.sub;
     req.headers["x-service-token"] = config.gatewayServiceToken;
     next();

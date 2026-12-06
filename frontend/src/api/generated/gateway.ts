@@ -698,6 +698,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sprotni dogodki (SSE)
+         * @description Tok `text/event-stream`. Overitev z `Authorization: Bearer`, zato UI uporabi `fetch` z žetonom
+         *     in ne `EventSource`. Gateway enkrat za vse odjemalce na 5 s (`EVENTS_POLL_MS`) povpraša
+         *     Monitoring in Sales; poller teče samo, dokler je povezan vsaj en odjemalec. Ob povezavi
+         *     obstoječi alarmi ne sprožijo dogodkov, pošljejo se samo spremembe.
+         *
+         *     Dogodki (vrstica `event:`, vsebina `data:` je JSON):
+         *     - `alert` `{alertId, machineId, type, status, acknowledged}` za nov alarm ali spremembo
+         *       `status` ali `acknowledged`;
+         *     - `sale` `{saleId, machineId, occurredAt}` za novo prodajo;
+         *     - `degraded` `{service}` (`monitoring` ali `sales`), ko storitev ne odgovori; poller nadaljuje;
+         *     - `heartbeat` `{ts}` vsakih 25 s (`EVENTS_HEARTBEAT_MS`); ob vsakem utripu gateway preveri
+         *       račun in zapre tok ob preklicu žetona (`token_version`), deaktivaciji, spremembi vloge
+         *       ali neuspelem preverjanju. Tok se zapre tudi ob izteku žetona.
+         *
+         *     Največ 3 hkratne povezave na operaterja, četrta dobi 429 `TOO_MANY_CONNECTIONS`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Odprt tok dogodkov */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+                /** @description Ni prijavljen ali žeton preklican */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Operater ima že 3 odprte povezave */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/machines/{id}/overview": {
         parameters: {
             query?: never;

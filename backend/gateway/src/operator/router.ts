@@ -6,6 +6,7 @@ import { asyncHandler } from "../core/asyncHandler";
 import { uuidParam, isObject } from "../core/params";
 import { remember, recall, cacheKey } from "./sectionCache";
 import { config } from "../core/config";
+import { createEventsRouter } from "./events";
 
 interface Section<T> {
   status: "OK" | "STALE" | "UNAVAILABLE";
@@ -63,6 +64,7 @@ export const createOperatorRouter = (db: Pool): Router => {
   const router = Router();
   const auth = requireOperator(db);
 
+  router.use(createEventsRouter(db));
   router.param("id", uuidParam);
 
   router.get(
