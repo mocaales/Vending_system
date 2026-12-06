@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 public class NotificationOutbox {
 
   /** A claimed row: the alert to announce and how many attempts were already made. */
-  public record Claimed(UUID id, UUID alertId, int attempts, Instant leaseUntil) {}
+  public record Claimed(UUID id, UUID alertId, String kind, int attempts, Instant leaseUntil) {}
 
   private final JdbcClient jdbc;
 
@@ -24,14 +24,27 @@ public class NotificationOutbox {
     this.jdbc = jdbc;
   }
 
+  public static final String OPEN = "OPEN";
+  public static final String ESCALATION = "ESCALATION";
+
   /** Writes the PENDING row for a newly opened alarm (one per alarm, duplicates are ignored). */
   public void enqueue(UUID alertId, Instant now) {
+    insert(alertId, OPEN, now);
+  }
+
+  /** Writes the PENDING escalation row (at most one per alarm, duplicates are ignored). */
+  public void enqueueEscalation(UUID alertId, Instant now) {
+    insert(alertId, ESCALATION, now);
+  }
+
+  private void insert(UUID alertId, String kind, Instant now) {
     jdbc.sql(
-            "INSERT INTO notification (id, alert_id, status, attempts, next_attempt_at, created_at)"
-                + " VALUES (:id, :alert, 'PENDING', 0, :now, :now)"
-                + " ON CONFLICT (alert_id) DO NOTHING")
+            "INSERT INTO notification (id, alert_id, kind, status, attempts, next_attempt_at,"
+                + " created_at) VALUES (:id, :alert, :kind, 'PENDING', 0, :now, :now)"
+                + " ON CONFLICT (alert_id, kind) DO NOTHING")
         .param("id", UUID.randomUUID())
         .param("alert", alertId)
+        .param("kind", kind)
         .param("now", Timestamp.from(now))
         .update();
   }
@@ -45,7 +58,7 @@ public class NotificationOutbox {
                 + " SELECT id FROM notification WHERE status = 'PENDING' AND next_attempt_at <= :now"
                 + " AND (lease_until IS NULL OR lease_until < :now)"
                 + " ORDER BY next_attempt_at, id LIMIT :limit FOR UPDATE SKIP LOCKED)"
-                + " RETURNING id, alert_id, attempts, lease_until")
+                + " RETURNING id, alert_id, kind, attempts, lease_until")
         .param("lease", Timestamp.from(leaseUntil))
         .param("now", Timestamp.from(now))
         .param("limit", limit)
@@ -53,12 +66,13 @@ public class NotificationOutbox {
             new Claimed(
                 rs.getObject("id", UUID.class),
                 rs.getObject("alert_id", UUID.class),
+                rs.getString("kind"),
                 rs.getInt("attempts"),
                 rs.getTimestamp("lease_until").toInstant()))
         .list();
   }
 
-  /** Marks the row SENT (one more attempt) and mirrors the state into the alert. */
+  /** Marks the row SENT (one more attempt); an OPEN row mirrors the state into the alert. */
   public void markSent(Claimed row, Instant now) {
     finish(row, "SENT", now, now, null);
   }
@@ -75,9 +89,10 @@ public class NotificationOutbox {
                 + " next_attempt_at = COALESCE(:next, next_attempt_at), lease_until = NULL,"
                 + " sent_at = :sent, last_error = :error WHERE id = :id AND status = 'PENDING'"
                 + " AND lease_until = :lease"
-                + " RETURNING alert_id, status, attempts)"
+                + " RETURNING alert_id, kind, status, attempts)"
                 + " UPDATE alert a SET notification_status = n.status,"
-                + " notification_attempts = n.attempts FROM n WHERE a.id = n.alert_id")
+                + " notification_attempts = n.attempts FROM n"
+                + " WHERE a.id = n.alert_id AND n.kind = 'OPEN'")
         .param("status", status)
         .param("next", next == null ? null : Timestamp.from(next))
         .param("sent", sentAt == null ? null : Timestamp.from(sentAt))

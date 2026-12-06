@@ -14,5 +14,6 @@ public final class ThresholdDtos {
       int consecutiveReadings,
       int doorOpenMaxSeconds,
       int noDataMaxSeconds,
+      Integer escalationMinutes,
       boolean isDefault) {}
 }

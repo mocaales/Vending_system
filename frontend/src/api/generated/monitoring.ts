@@ -374,6 +374,11 @@ export interface components {
             resolvedBy: string | null;
             resolution: components["schemas"]["Resolution"] | null;
             resolutionNote: string | null;
+            /**
+             * Format: date-time
+             * @description When the unacknowledged alarm was escalated by e-mail; null if not (yet).
+             */
+            escalatedAt: string | null;
             notification: components["schemas"]["AlertNotification"];
             /** @description Only for `LOW_STOCK` and `EXPIRING_SOON`; the slot shape follows `type`. */
             slots?: (components["schemas"]["LowStockSlot"] | components["schemas"]["ExpiringSoonSlot"])[];
@@ -398,6 +403,8 @@ export interface components {
             doorOpenMaxSeconds: number;
             /** @description Default 300. */
             noDataMaxSeconds: number;
+            /** @description Minutes after which an unacknowledged ACTIVE alarm is escalated by one extra e-mail. Absent or `null` = off (PUT replaces the record). */
+            escalationMinutes?: number | null;
         };
         ThresholdsOut: {
             /** Format: uuid */
@@ -407,6 +414,7 @@ export interface components {
             consecutiveReadings: number;
             doorOpenMaxSeconds: number;
             noDataMaxSeconds: number;
+            escalationMinutes: number | null;
             /** @description True when no thresholds are stored and the defaults apply. */
             isDefault: boolean;
         };

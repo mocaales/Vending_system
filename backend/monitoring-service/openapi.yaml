@@ -714,7 +714,7 @@ components:
         attempts: {type: integer, minimum: 0}
     AlertOut:
       type: object
-      required: [id, machineId, type, status, openedAt, acknowledgedAt, acknowledgedBy, resolvedAt, resolvedBy, resolution, resolutionNote, notification]
+      required: [id, machineId, type, status, openedAt, acknowledgedAt, acknowledgedBy, resolvedAt, resolvedBy, resolution, resolutionNote, escalatedAt, notification]
       properties:
         id: {type: string, format: uuid}
         machineId: {type: string, format: uuid}
@@ -736,6 +736,10 @@ components:
             - $ref: '#/components/schemas/Resolution'
             - type: 'null'
         resolutionNote: {type: ['string', 'null'], maxLength: 500}
+        escalatedAt:
+          type: ['string', 'null']
+          format: date-time
+          description: When the unacknowledged alarm was escalated by e-mail; null if not (yet).
         notification: {$ref: '#/components/schemas/AlertNotification'}
         slots:
           type: array
@@ -772,10 +776,17 @@ components:
         consecutiveReadings: {type: integer, minimum: 1, maximum: 100, description: 'Default 2.'}
         doorOpenMaxSeconds: {type: integer, minimum: 1, maximum: 86400, description: 'Default 120.'}
         noDataMaxSeconds: {type: integer, minimum: 1, maximum: 86400, description: 'Default 300.'}
+        escalationMinutes:
+          type: ['integer', 'null']
+          minimum: 5
+          maximum: 1440
+          description: >-
+            Minutes after which an unacknowledged ACTIVE alarm is escalated by one extra e-mail.
+            Absent or `null` = off (PUT replaces the record).
       additionalProperties: false
     ThresholdsOut:
       type: object
-      required: [machineId, maxTempC, resetTempC, consecutiveReadings, doorOpenMaxSeconds, noDataMaxSeconds, isDefault]
+      required: [machineId, maxTempC, resetTempC, consecutiveReadings, doorOpenMaxSeconds, noDataMaxSeconds, escalationMinutes, isDefault]
       properties:
         machineId: {type: string, format: uuid}
         maxTempC: {$ref: '#/components/schemas/DecimalString'}
@@ -783,6 +794,7 @@ components:
         consecutiveReadings: {type: integer, minimum: 1}
         doorOpenMaxSeconds: {type: integer, minimum: 1}
         noDataMaxSeconds: {type: integer, minimum: 1}
+        escalationMinutes: {type: ['integer', 'null'], minimum: 5, maximum: 1440}
         isDefault:
           type: boolean
           description: True when no thresholds are stored and the defaults apply.

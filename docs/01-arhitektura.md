@@ -616,6 +616,8 @@ Nov avtomat je `ACTIVE` (vsaj en predal, prvi ključ se izda enkrat). `ACTIVE` i
 | `OFFLINE` | brez meritve več kot 300 s | nova meritev |
 | `LOW_STOCK` | poročilo Inventory (en alarm na avtomat s seznamom predalov) | poročilo s praznim seznamom |
 
+Alarm, ki ga operater ne potrdi v `escalationMinutes` (prag po avtomatu, privzeto izklopljeno), sproži eno dodatno e-pošto prek istega outboxa; potrjen ali razrešen alarm se ne eskalira.
+
 Pragovi so nastavljivi po avtomatu; izbris pragov vrne privzete. Za avtomat in tip je največ en `ACTIVE` alarm. Potrditev operaterja alarma ne razreši. Operater lahko ročno razreši `TEMPERATURE_HIGH`, `DOOR_OPEN` in `OFFLINE`; če pogoj še traja, se odpre nov alarm. `LOW_STOCK` razreši samo poročilo Inventory.
 
 ### 6.3 Uskladitev prodaje in dnevni zaključek
@@ -741,7 +743,7 @@ Testi baze tečejo na Postgresu v Testcontainers. Zagon celote: §10.
 | `BOOTSTRAP_OPERATOR_EMAIL`, `BOOTSTRAP_OPERATOR_PASSWORD` | gateway, `backend/seed.py` | prvi operater |
 | `CORS_ORIGINS` | gateway | izvor Web UI (`http://localhost:5173`) |
 | `GATEWAY_SERVICE_TOKEN`, `MACHINE_SERVICE_TOKEN`, `MONITORING_SERVICE_TOKEN`, `PRODUCT_SERVICE_TOKEN`, `INVENTORY_SERVICE_TOKEN`, `SALES_SERVICE_TOKEN` | klicatelj in klicane storitve | notranji žetoni |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `ALERT_EMAIL_TO` | monitoring | e-pošta alarmov; `ALERT_EMAIL_TO` je en ali več naslovov, ločenih z vejico |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `ALERT_EMAIL_TO`, `ALERT_ESCALATION_EMAIL_TO` | monitoring | e-pošta alarmov; `ALERT_EMAIL_TO` je en ali več naslovov, ločenih z vejico; `ALERT_ESCALATION_EMAIL_TO` je prejemnik eskalacij (prazno = `ALERT_EMAIL_TO`) |
 | `VITE_API_URL` | frontend ob gradnji | naslov gatewaya (`http://localhost:8080`) |
 
 Compose iz teh vrednosti sestavi povezavo do baze: Python (product-, inventory-service) `DATABASE_URL=postgresql+psycopg://product:<geslo>@product-db:5432/product`, Node `DATABASE_URL=postgres://gateway:<geslo>@gateway-db:5432/gateway`, Java (machine-, monitoring-, sales-service) `SPRING_DATASOURCE_URL=jdbc:postgresql://machine-db:5432/machine` s `SPRING_DATASOURCE_USERNAME` in `SPRING_DATASOURCE_PASSWORD` za izvajalno vlogo ter `SPRING_FLYWAY_USER` in `SPRING_FLYWAY_PASSWORD` za migracije. Naslovi storitev (`MACHINE_URL`, `MONITORING_URL`, `PRODUCT_URL`, `INVENTORY_URL`, `SALES_URL`, za simulator `GATEWAY_URL`) so v `docker-compose.yml`, ne v `.env`.

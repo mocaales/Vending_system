@@ -19,6 +19,7 @@ const alert = (over: Partial<AlertOut> = {}): AlertOut => ({
   resolvedBy: null,
   resolution: null,
   resolutionNote: null,
+  escalatedAt: null,
   notification: { status: "SENT", attempts: 1 },
   ...over,
 });

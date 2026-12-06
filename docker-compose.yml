@@ -165,6 +165,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_FROM: ${SMTP_FROM:-alarmi@vending.local}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-operater@vending.local}
+      ALERT_ESCALATION_EMAIL_TO: ${ALERT_ESCALATION_EMAIL_TO:-}
     depends_on:
       monitoring-db:
         condition: service_healthy

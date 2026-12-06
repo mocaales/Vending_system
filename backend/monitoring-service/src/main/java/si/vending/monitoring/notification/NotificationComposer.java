@@ -33,9 +33,21 @@ public class NotificationComposer {
   }
 
   public Mail compose(AlertOut alert) {
+    return build(alert, false);
+  }
+
+  /** The extra mail for an alarm that stayed unacknowledged; same details, marked ESKALACIJA. */
+  public Mail composeEscalation(AlertOut alert) {
+    return build(alert, true);
+  }
+
+  private Mail build(AlertOut alert, boolean escalation) {
     String machine = machines.name(alert.machineId()).map(NotificationComposer::clean).orElse(null);
     String machineLabel = machine == null ? alert.machineId().toString() : machine;
     StringBuilder body = new StringBuilder();
+    if (escalation) {
+      body.append("Alarm ni potrjen.\n");
+    }
     body.append("Alarm: ").append(alert.type()).append('\n');
     body.append("Avtomat: ").append(machineLabel);
     if (machine != null) {
@@ -78,7 +90,11 @@ public class NotificationComposer {
         }
       }
     }
-    return new Mail("[Vending] Alarm " + alert.type() + ": " + machineLabel, body.toString());
+    String subject =
+        escalation
+            ? "[Vending] ESKALACIJA: " + alert.type() + " " + machineLabel
+            : "[Vending] Alarm " + alert.type() + ": " + machineLabel;
+    return new Mail(subject, body.toString());
   }
 
   /** Names come from other services: no control characters (header injection) and bounded. */

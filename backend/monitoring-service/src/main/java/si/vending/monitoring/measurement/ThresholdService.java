@@ -17,9 +17,10 @@ public class ThresholdService {
       String resetTempC,
       int consecutiveReadings,
       int doorOpenMaxSeconds,
-      int noDataMaxSeconds) {}
+      int noDataMaxSeconds,
+      Integer escalationMinutes) {}
 
-  public static final Thresholds DEFAULTS = new Thresholds("8.0", "7.0", 2, 120, 300);
+  public static final Thresholds DEFAULTS = new Thresholds("8.0", "7.0", 2, 120, 300, null);
 
   private final ThresholdRepository repository;
 

@@ -263,7 +263,7 @@ class NotificationOutboxTest extends AlertApiTest {
             .orElseThrow();
     NotificationOutbox.Claimed stale =
         new NotificationOutbox.Claimed(
-            row.id(), row.alertId(), row.attempts(), row.leaseUntil().minusSeconds(60));
+            row.id(), row.alertId(), row.kind(), row.attempts(), row.leaseUntil().minusSeconds(60));
     outbox.markSent(stale, now);
     assertThat(notification()).containsEntry("status", "PENDING").containsEntry("attempts", 0);
     outbox.markSent(row, now);

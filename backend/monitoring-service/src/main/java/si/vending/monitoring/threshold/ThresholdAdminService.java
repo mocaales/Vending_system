@@ -25,9 +25,12 @@ public class ThresholdAdminService {
           "resetTempC",
           "consecutiveReadings",
           "doorOpenMaxSeconds",
-          "noDataMaxSeconds");
+          "noDataMaxSeconds",
+          "escalationMinutes");
   private static final int MAX_SECONDS = 86400;
   private static final int MAX_READINGS = 100;
+  private static final int MIN_ESCALATION_MINUTES = 5;
+  private static final int MAX_ESCALATION_MINUTES = 1440;
 
   private final ThresholdRepository repository;
   private final MachineClient machines;
@@ -80,10 +83,11 @@ public class ThresholdAdminService {
     int readings = integer(body, "consecutiveReadings", MAX_READINGS);
     int door = integer(body, "doorOpenMaxSeconds", MAX_SECONDS);
     int noData = integer(body, "noDataMaxSeconds", MAX_SECONDS);
+    Integer escalation = escalation(body);
     if (new BigDecimal(reset).compareTo(new BigDecimal(max)) >= 0) {
       throw ApiException.invalidField("resetTempC", "must be lower than maxTempC.");
     }
-    return new Thresholds(max, reset, readings, door, noData);
+    return new Thresholds(max, reset, readings, door, noData, escalation);
   }
 
   private static String decimal(JsonNode body, String field) {
@@ -99,6 +103,24 @@ public class ThresholdAdminService {
       throw ApiException.invalidField(field, "must be between -1000 and 1000.");
     }
     return node.asString();
+  }
+
+  /** Optional: absent or null switches escalation off (PUT replaces the whole record). */
+  private static Integer escalation(JsonNode body) {
+    JsonNode node = body.get("escalationMinutes");
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    if (!node.isIntegralNumber() || !node.canConvertToInt()) {
+      throw ApiException.invalidField("escalationMinutes", "must be an integer or null.");
+    }
+    int value = node.intValue();
+    if (value < MIN_ESCALATION_MINUTES || value > MAX_ESCALATION_MINUTES) {
+      throw ApiException.invalidField(
+          "escalationMinutes",
+          "must be between " + MIN_ESCALATION_MINUTES + " and " + MAX_ESCALATION_MINUTES + ".");
+    }
+    return value;
   }
 
   private static int integer(JsonNode body, String field, int max) {
@@ -124,6 +146,7 @@ public class ThresholdAdminService {
         t.consecutiveReadings(),
         t.doorOpenMaxSeconds(),
         t.noDataMaxSeconds(),
+        t.escalationMinutes(),
         isDefault);
   }
 }

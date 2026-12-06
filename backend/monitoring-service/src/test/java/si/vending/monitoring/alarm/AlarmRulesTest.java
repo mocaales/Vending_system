@@ -41,7 +41,7 @@ class AlarmRulesTest {
 
   @Test
   void temperatureUsesMachineThresholds() {
-    Thresholds three = new Thresholds("5.0", "4.0", 3, 120, 300);
+    Thresholds three = new Thresholds("5.0", "4.0", 3, 120, 300, null);
     assertThat(AlarmRules.temperature(temps("6", "6"), three)).isEqualTo(KEEP);
     assertThat(AlarmRules.temperature(temps("6", "6", "5.1"), three)).isEqualTo(OPEN);
   }
