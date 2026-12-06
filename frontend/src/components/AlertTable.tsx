@@ -10,7 +10,19 @@ const TYPES: Record<AlertType, string> = {
   DOOR_OPEN: "Predolgo odprta vrata",
   OFFLINE: "Avtomat brez povezave",
   LOW_STOCK: "Nizka zaloga",
+  EXPIRING_SOON: "Rok uporabe se izteka",
 };
+
+/** Alarme o zalogi razrešuje samo Inventory; ročna razrešitev vrne 409. */
+const AUTO_RESOLVED: Partial<Record<AlertType, string>> = {
+  LOW_STOCK: "Razreši se samodejno ob polnitvi.",
+  EXPIRING_SOON: "Razreši se samodejno ob praznjenju ali polnitvi.",
+};
+
+const slotDetail = (s: NonNullable<AlertOut["slots"]>[number]) =>
+  "lowStockThreshold" in s
+    ? `${s.slotCode} (${s.quantity}/${s.lowStockThreshold})`
+    : `${s.slotCode} (serija ${s.batchCode}, rok ${s.expiryDate})`;
 
 const notification = (n: AlertOut["notification"]) =>
   n.status === "PENDING"
@@ -133,13 +145,9 @@ export default function AlertTable({ alerts, machineNames, onChanged }: Props) {
                     <td>{a.acknowledgedAt ? formatDateTime(a.acknowledgedAt) : "Ne"}</td>
                     <td>{notification(a.notification)}</td>
                     <td>
-                      {a.type === "LOW_STOCK"
-                        ? (a.slots ?? []).map((s) => (
-                            <div key={s.slotCode}>
-                              {s.slotCode} ({s.quantity}/{s.lowStockThreshold})
-                            </div>
-                          ))
-                        : ""}
+                      {(a.slots ?? []).map((s) => (
+                        <div key={s.slotCode}>{slotDetail(s)}</div>
+                      ))}
                     </td>
                     <td>
                       {a.status === "ACTIVE" && a.acknowledgedAt === null && (
@@ -152,13 +160,13 @@ export default function AlertTable({ alerts, machineNames, onChanged }: Props) {
                           Potrdi
                         </button>
                       )}{" "}
-                      {a.status === "ACTIVE" && a.type !== "LOW_STOCK" && resolvingId !== a.id && (
+                      {a.status === "ACTIVE" && !AUTO_RESOLVED[a.type] && resolvingId !== a.id && (
                         <button disabled={busy} onClick={() => setResolvingId(a.id)}>
                           Razreši
                         </button>
                       )}
-                      {a.status === "ACTIVE" && a.type === "LOW_STOCK" && (
-                        <span>Razreši se samodejno ob polnitvi.</span>
+                      {a.status === "ACTIVE" && AUTO_RESOLVED[a.type] && (
+                        <span>{AUTO_RESOLVED[a.type]}</span>
                       )}
                       {resolvingId === a.id && (
                         <ResolveForm busy={busy} onSubmit={(e) => resolve(e, a.id)} />

@@ -41,6 +41,12 @@ public class Machine {
   @Column(nullable = false, length = 16)
   private MachineStatus status;
 
+  @Column(name = "status_reason", length = 200)
+  private String statusReason;
+
+  @Column(name = "service_until")
+  private Instant serviceUntil;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
@@ -94,9 +100,33 @@ public class Machine {
     return changed;
   }
 
+  /** Changes the status; the service info belongs to SERVICE only, so it is cleared. */
   public void changeStatus(MachineStatus status, Instant now) {
     this.status = status;
+    this.statusReason = null;
+    this.serviceUntil = null;
     this.updatedAt = now;
+  }
+
+  /** Replaces reason and planned end of a SERVICE machine; returns whether anything changed. */
+  public boolean replaceServiceInfo(String reason, Instant until, Instant now) {
+    boolean changed =
+        !java.util.Objects.equals(statusReason, reason)
+            || !java.util.Objects.equals(serviceUntil, until);
+    if (changed) {
+      this.statusReason = reason;
+      this.serviceUntil = until;
+      this.updatedAt = now;
+    }
+    return changed;
+  }
+
+  public String statusReason() {
+    return statusReason;
+  }
+
+  public Instant serviceUntil() {
+    return serviceUntil;
   }
 
   public UUID id() {

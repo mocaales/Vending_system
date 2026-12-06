@@ -657,6 +657,9 @@ jobs:
           sed -i "s|INVENTORY_DB_PASSWORD=.*|INVENTORY_DB_PASSWORD=$(gen)|" .env
           sed -i "s|SALES_DB_PASSWORD=.*|SALES_DB_PASSWORD=$(gen)|" .env
           sed -i "s|GATEWAY_DB_PASSWORD=.*|GATEWAY_DB_PASSWORD=$(gen)|" .env
+          sed -i "s|MACHINE_DB_APP_PASSWORD=.*|MACHINE_DB_APP_PASSWORD=$(gen)|" .env
+          sed -i "s|MONITORING_DB_APP_PASSWORD=.*|MONITORING_DB_APP_PASSWORD=$(gen)|" .env
+          sed -i "s|SALES_DB_APP_PASSWORD=.*|SALES_DB_APP_PASSWORD=$(gen)|" .env
           sed -i "s|JWT_SECRET=.*|JWT_SECRET=$(gen)|" .env
           sed -i "s|BOOTSTRAP_OPERATOR_PASSWORD=.*|BOOTSTRAP_OPERATOR_PASSWORD=smoke-password-$(gen)|" .env
           sed -i "s|GATEWAY_SERVICE_TOKEN=.*|GATEWAY_SERVICE_TOKEN=$(gen)|" .env

@@ -2142,6 +2142,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/stats/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * → Sales Service: GET /v1/sales/stats/daily
+         * @description Prehodna pot. Telo, parametri in odgovori po backend/sales-service/openapi.yaml.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * → Sales Service: GET /v1/sales/export
+         * @description Prehodna pot. Parametri in napake po backend/sales-service/openapi.yaml. Uspešen odgovor je CSV, ki se posreduje brez spremembe vključno z Content-Disposition.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV izvoz prodaj */
+                200: {
+                    headers: {
+                        /** @description attachment; filename=... (ime datoteke iz Sales Service) */
+                        "Content-Disposition"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/stats/{machineId}": {
         parameters: {
             query?: never;

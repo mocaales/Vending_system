@@ -101,6 +101,97 @@ public class SaleQueryRepository {
         .list();
   }
 
+  /** Per day (UTC) and currency; only days with sales, ordered by date, currency. */
+  public List<SaleDtos.DayTotals> dailyTotals(Filter filter) {
+    Map<String, Object> params = new HashMap<>();
+    String where = where(filter, params);
+    return jdbc.sql(
+            "SELECT date_trunc('day', occurred_at AT TIME ZONE 'UTC')::date AS day, currency,"
+                + " count(*) AS sales_count, sum(quantity) AS quantity,"
+                + " sum(quantity * unit_price_paid) AS turnover FROM sales"
+                + where
+                + " GROUP BY 1, 2 ORDER BY 1, 2")
+        .params(params)
+        .query((rs, i) ->
+            new SaleDtos.DayTotals(
+                rs.getObject("day", java.time.LocalDate.class),
+                rs.getString("currency").strip(),
+                rs.getLong("sales_count"),
+                rs.getLong("quantity"),
+                money(rs.getBigDecimal("turnover"))))
+        .list();
+  }
+
+  /** Per day (UTC) and product, most sold first within a day. */
+  public List<SaleDtos.DayProduct> dailyProducts(Filter filter) {
+    Map<String, Object> params = new HashMap<>();
+    String where = where(filter, params);
+    return jdbc.sql(
+            "SELECT date_trunc('day', occurred_at AT TIME ZONE 'UTC')::date AS day, product_id,"
+                + " sum(quantity) AS quantity, sum(quantity * unit_price_paid) AS turnover"
+                + " FROM sales"
+                + where
+                + " GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2")
+        .params(params)
+        .query((rs, i) ->
+            new SaleDtos.DayProduct(
+                rs.getObject("day", java.time.LocalDate.class),
+                rs.getObject("product_id", UUID.class),
+                rs.getLong("quantity"),
+                money(rs.getBigDecimal("turnover"))))
+        .list();
+  }
+
+  /** One CSV row of the export; {@code occurredAt} is also the keyset position. */
+  public record ExportRow(
+      UUID saleId,
+      java.time.OffsetDateTime occurredAt,
+      UUID machineId,
+      String slotId,
+      UUID productId,
+      int quantity,
+      String unitPricePaid,
+      String currency,
+      String paymentMethod,
+      String inventoryState) {}
+
+  /**
+   * One export page after the keyset ({@code afterAt}, {@code afterId}; both null for the first
+   * page), ordered by time then sale id; a short page is the last one.
+   */
+  public List<ExportRow> exportPage(
+      Filter filter, java.time.OffsetDateTime afterAt, UUID afterId, int size) {
+    Map<String, Object> params = new HashMap<>();
+    String where = where(filter, params);
+    if (afterAt != null) {
+      where +=
+          (where.isEmpty() ? " WHERE" : " AND")
+              + " (occurred_at, sale_id) > (CAST(:afterAt AS timestamptz), CAST(:afterId AS uuid))";
+      params.put("afterAt", afterAt);
+      params.put("afterId", afterId);
+    }
+    params.put("size", size);
+    return jdbc.sql(
+            "SELECT sale_id, machine_id, slot_code, product_id, quantity, unit_price_paid,"
+                + " currency, payment_method, occurred_at, inventory_state FROM sales"
+                + where
+                + " ORDER BY occurred_at, sale_id LIMIT :size")
+        .params(params)
+        .query((rs, i) ->
+            new ExportRow(
+                rs.getObject("sale_id", UUID.class),
+                rs.getObject("occurred_at", java.time.OffsetDateTime.class),
+                rs.getObject("machine_id", UUID.class),
+                rs.getString("slot_code"),
+                rs.getObject("product_id", UUID.class),
+                rs.getInt("quantity"),
+                money(rs.getBigDecimal("unit_price_paid")),
+                rs.getString("currency").strip(),
+                rs.getString("payment_method"),
+                rs.getString("inventory_state")))
+        .list();
+  }
+
   private static String money(BigDecimal value) {
     return value.setScale(2).toPlainString();
   }

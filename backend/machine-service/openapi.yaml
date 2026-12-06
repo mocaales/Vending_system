@@ -203,6 +203,10 @@ paths:
         `ACTIVE` and `SERVICE` switch freely. Setting the current status returns 200 without
         change. A retired machine returns 409 `MACHINE_RETIRED`. Requesting `RETIRED` here is
         `INVALID_STATE_TRANSITION`; use `DELETE /v1/machines/{id}`.
+
+        `reason` and `serviceUntil` are allowed only with `SERVICE` (otherwise 422). Setting
+        `SERVICE` again on a machine already in service replaces both (PUT semantics: omitted
+        means none). Changing to `ACTIVE` or retiring clears them.
       x-callers: [OPERATOR]
       parameters:
         - $ref: '#/components/parameters/MachineId'
@@ -501,10 +505,18 @@ components:
       required: [status]
       properties:
         status: {$ref: '#/components/schemas/MachineStatus'}
+        reason:
+          type: string
+          maxLength: 200
+          description: Why the machine is in service. Only with `SERVICE`; blank counts as none.
+        serviceUntil:
+          type: string
+          format: date-time
+          description: Planned end of the service; in the future, at most 90 days ahead. Only with `SERVICE`.
       additionalProperties: false
     MachineOut:
       type: object
-      required: [id, code, name, address, latitude, longitude, status, slots, createdAt, updatedAt]
+      required: [id, code, name, address, latitude, longitude, status, statusReason, serviceUntil, slots, createdAt, updatedAt]
       properties:
         id: {type: string, format: uuid}
         code: {type: string, maxLength: 32}
@@ -513,6 +525,8 @@ components:
         latitude: {type: number}
         longitude: {type: number}
         status: {$ref: '#/components/schemas/MachineStatus'}
+        statusReason: {type: [string, 'null'], maxLength: 200, description: 'Null unless `SERVICE`.'}
+        serviceUntil: {type: [string, 'null'], format: date-time, description: 'Null unless `SERVICE`.'}
         slots:
           type: array
           items: {$ref: '#/components/schemas/SlotOut'}

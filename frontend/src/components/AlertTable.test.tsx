@@ -47,6 +47,26 @@ describe("AlertTable", () => {
     expect(screen.getByText("Razreši se samodejno ob polnitvi.")).toBeVisible();
     expect(screen.getByText("A1 (2/3)")).toBeVisible();
   });
+  it("EXPIRING_SOON has its label, no Razreši button and batch/expiry detail", () => {
+    show([
+      alert({
+        type: "EXPIRING_SOON",
+        slots: [
+          {
+            slotCode: "B2",
+            productId: "p",
+            batchCode: "L-7",
+            expiryDate: "2026-12-08",
+            quantity: 4,
+          },
+        ],
+      }),
+    ]);
+    expect(screen.getByText("Rok uporabe se izteka")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Razreši" })).toBeNull();
+    expect(screen.getByText("Razreši se samodejno ob praznjenju ali polnitvi.")).toBeVisible();
+    expect(screen.getByText("B2 (serija L-7, rok 2026-12-08)")).toBeVisible();
+  });
   it("an active unacknowledged DOOR_OPEN has Potrdi and Razreši", () => {
     show([alert()]);
     expect(screen.getByRole("button", { name: "Potrdi" })).toBeVisible();

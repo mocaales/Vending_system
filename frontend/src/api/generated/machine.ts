@@ -72,6 +72,10 @@ export interface paths {
          * @description `ACTIVE` and `SERVICE` switch freely. Setting the current status returns 200 without
          *     change. A retired machine returns 409 `MACHINE_RETIRED`. Requesting `RETIRED` here is
          *     `INVALID_STATE_TRANSITION`; use `DELETE /v1/machines/{id}`.
+         *
+         *     `reason` and `serviceUntil` are allowed only with `SERVICE` (otherwise 422). Setting
+         *     `SERVICE` again on a machine already in service replaces both (PUT semantics: omitted
+         *     means none). Changing to `ACTIVE` or retiring clears them.
          */
         put: operations["setMachineStatus"];
         post?: never;
@@ -207,6 +211,13 @@ export interface components {
         };
         MachineStatusIn: {
             status: components["schemas"]["MachineStatus"];
+            /** @description Why the machine is in service. Only with `SERVICE`; blank counts as none. */
+            reason?: string;
+            /**
+             * Format: date-time
+             * @description Planned end of the service; in the future, at most 90 days ahead. Only with `SERVICE`.
+             */
+            serviceUntil?: string;
         };
         MachineOut: {
             /** Format: uuid */
@@ -217,6 +228,13 @@ export interface components {
             latitude: number;
             longitude: number;
             status: components["schemas"]["MachineStatus"];
+            /** @description Null unless `SERVICE`. */
+            statusReason: string | null;
+            /**
+             * Format: date-time
+             * @description Null unless `SERVICE`.
+             */
+            serviceUntil: string | null;
             slots: components["schemas"]["SlotOut"][];
             /** Format: date-time */
             createdAt: string;

@@ -242,17 +242,19 @@ paths:
     post:
       tags: [Internal]
       operationId: reportLowStock
-      summary: Report low stock of a machine (internal)
+      summary: Report low stock or expiring stock of a machine (internal)
       description: |
-        Internal, Inventory only; never routed to external clients. The report lists the slots
-        of one machine that are at or below their threshold. It is the full current picture:
-        - no active `LOW_STOCK` alert and `slots` not empty: opens one (201);
+        Internal, Inventory only; never routed to external clients. The report is of type
+        `LOW_STOCK` (slots at or below their threshold) or `EXPIRING_SOON` (slots whose batch
+        expires within Inventory's `EXPIRY_WARNING_DAYS`, expired stock included). It is the full
+        current picture for that type:
+        - no active alert of the type and `slots` not empty: opens one (201);
         - an active alert and `slots` not empty: replaces its slot list (200);
         - `slots` empty: resolves the active alert automatically (200), or changes nothing
           when there is none (200).
-        Idempotent by `version` (increasing per machine): a version lower than or equal to the
-        last accepted one returns 200 without change (`outcome: IGNORED`). `LOW_STOCK` is
-        resolved only by this report, never by an operator.
+        Idempotent by `version` (increasing per machine and type, independent between the two
+        types): a version lower than or equal to the last accepted one returns 200 without change
+        (`outcome: IGNORED`). Both types are resolved only by this report, never by an operator.
       x-internal: true
       x-callers: [inventory]
       security:
@@ -263,10 +265,15 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/LowStockReport'}
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/LowStockReport'
+                - $ref: '#/components/schemas/ExpiringSoonReport'
+              discriminator:
+                propertyName: type
       responses:
         '201':
-          description: A new `LOW_STOCK` alert was opened.
+          description: A new `LOW_STOCK` or `EXPIRING_SOON` alert was opened.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LowStockReportResult'}
@@ -330,7 +337,7 @@ paths:
         Allowed only for `TEMPERATURE_HIGH`, `DOOR_OPEN` and `OFFLINE`; does not require
         acknowledgement. Sets `resolution: MANUAL`. If the condition persists, the next
         evaluation opens a new alert. Repeating the call on a resolved alert returns 200
-        without change. `LOW_STOCK` returns 409 `ALERT_TYPE_NOT_RESOLVABLE`.
+        without change. `LOW_STOCK` and `EXPIRING_SOON` return 409 `ALERT_TYPE_NOT_RESOLVABLE`.
       x-callers: [OPERATOR]
       parameters:
         - $ref: '#/components/parameters/AlertId'
@@ -351,7 +358,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/AlertNotFound'}
         '409':
-          description: '`ALERT_TYPE_NOT_RESOLVABLE`: `LOW_STOCK` is resolved only by the Inventory report.'
+          description: '`ALERT_TYPE_NOT_RESOLVABLE`: `LOW_STOCK` and `EXPIRING_SOON` are resolved only by the Inventory report.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -552,7 +559,7 @@ components:
       enum: [ONLINE, OFFLINE, UNKNOWN]
     AlertType:
       type: string
-      enum: [TEMPERATURE_HIGH, DOOR_OPEN, OFFLINE, LOW_STOCK]
+      enum: [TEMPERATURE_HIGH, DOOR_OPEN, OFFLINE, LOW_STOCK, EXPIRING_SOON]
     AlertStatus:
       type: string
       enum: [ACTIVE, RESOLVED]
@@ -655,6 +662,35 @@ components:
           description: Slots at or below their threshold. Empty resolves the alert.
           items: {$ref: '#/components/schemas/LowStockSlot'}
       additionalProperties: false
+    ExpiringSoonSlot:
+      type: object
+      required: [slotCode, productId, batchCode, expiryDate, quantity]
+      properties:
+        slotCode: {type: string, minLength: 1, maxLength: 8, examples: [A1]}
+        productId: {type: string, format: uuid}
+        batchCode: {type: string, minLength: 1, maxLength: 64}
+        expiryDate: {type: string, format: date}
+        quantity: {type: integer, minimum: 0, maximum: 1000}
+      additionalProperties: false
+    ExpiringSoonReport:
+      type: object
+      description: Full current expiring-stock picture of one machine, sent by Inventory.
+      required: [machineId, type, version, slots]
+      properties:
+        machineId: {type: string, format: uuid}
+        type:
+          type: string
+          enum: [EXPIRING_SOON]
+        version:
+          type: integer
+          minimum: 1
+          description: Increasing per machine, independent of the `LOW_STOCK` version.
+        slots:
+          type: array
+          maxItems: 100
+          description: Slots whose batch expires soon or has expired. Empty resolves the alert.
+          items: {$ref: '#/components/schemas/ExpiringSoonSlot'}
+      additionalProperties: false
     LowStockReportResult:
       type: object
       required: [outcome, alert]
@@ -703,8 +739,11 @@ components:
         notification: {$ref: '#/components/schemas/AlertNotification'}
         slots:
           type: array
-          description: Only for `LOW_STOCK`.
-          items: {$ref: '#/components/schemas/LowStockSlot'}
+          description: Only for `LOW_STOCK` and `EXPIRING_SOON`; the slot shape follows `type`.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/LowStockSlot'
+              - $ref: '#/components/schemas/ExpiringSoonSlot'
     AlertList:
       type: object
       required: [items, total, limit, offset]

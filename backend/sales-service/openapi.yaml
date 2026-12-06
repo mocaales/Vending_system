@@ -18,8 +18,8 @@ info:
       (401, 403); 422 applies where a body or parameter exists. These are shared responses.
     - Each operation lists its allowed callers in `x-callers`. A caller outside that list gets
       403 `CALLER_NOT_ALLOWED`.
-    - Static paths (`/v1/sales/stats`, `/v1/sales/closings`) are distinct from `/v1/sales/{saleId}`
-      and are matched first; `stats` and `closings` are never sale ids.
+    - Static paths (`/v1/sales/stats`, `/v1/sales/export`, `/v1/sales/closings`) are distinct from
+      `/v1/sales/{saleId}` and are matched first; `stats`, `export` and `closings` are never sale ids.
     - A sale is immutable. Only its reconciliation state changes
       (`PENDING`, `APPLIED`, `NEEDS_RECONCILIATION`, `RESOLVED`); the only manual transition is
       `NEEDS_RECONCILIATION` to `RESOLVED` (terminal). Sales never changes stock.
@@ -187,6 +187,78 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SalesStatsOut'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/DependencyUnavailable'}
+        '504': {$ref: '#/components/responses/UpstreamTimeout'}
+  /v1/sales/stats/daily:
+    get:
+      tags: [Statistics]
+      operationId: getDailySalesStats
+      summary: Daily sales series
+      description: |
+        Static path, distinct from `/v1/sales/stats/{machineId}`. `from` and `to` are UTC dates, both
+        inclusive, at most 92 days. Every date of the window is present for each currency seen in
+        it; days without sales carry zeros. A window without any sale yields each date once with
+        currency `EUR` and zeros.
+      x-callers: [OPERATOR, frontend-api]
+      security:
+        - OperatorId: []
+          ServiceToken: []
+          BearerAuth: []
+        - ServiceToken: []
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+        - $ref: '#/components/parameters/DayFrom'
+        - $ref: '#/components/parameters/DayTo'
+        - $ref: '#/components/parameters/OptionalMachineId'
+      responses:
+        '200':
+          description: Daily totals and per-product figures.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyStatsOut'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/DependencyUnavailable'}
+        '504': {$ref: '#/components/responses/UpstreamTimeout'}
+  /v1/sales/export:
+    get:
+      tags: [Sales]
+      operationId: exportSales
+      summary: Export sales as CSV
+      description: |
+        Static path, distinct from `/v1/sales/{saleId}`. Streamed page by page, ordered by
+        `occurredAt`, `saleId`. Columns: `saleId,occurredAt,machineId,slotId,productId,quantity,`
+        `unitPricePaid,currency,paymentMethod,inventoryState`; RFC 4180 quoting, CRLF line ends.
+        Same window rules as the daily statistics; a rejected request is a JSON error.
+      x-callers: [OPERATOR, frontend-api]
+      security:
+        - OperatorId: []
+          ServiceToken: []
+          BearerAuth: []
+        - ServiceToken: []
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+        - $ref: '#/components/parameters/DayFrom'
+        - $ref: '#/components/parameters/DayTo'
+        - $ref: '#/components/parameters/OptionalMachineId'
+      responses:
+        '200':
+          description: CSV file with a header row.
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="prodaja_<from>_<to>.csv"`'
+              schema: {type: string}
+          content:
+            text/csv:
+              schema: {type: string}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -537,6 +609,22 @@ components:
       in: query
       description: Count sales with `occurredAt` before this time.
       schema: {type: string, format: date-time}
+    DayFrom:
+      name: from
+      in: query
+      required: true
+      description: First UTC date of the window, inclusive.
+      schema: {type: string, format: date}
+    DayTo:
+      name: to
+      in: query
+      required: true
+      description: Last UTC date of the window, inclusive; at most 92 days after `from`.
+      schema: {type: string, format: date}
+    OptionalMachineId:
+      name: machineId
+      in: query
+      schema: {type: string, format: uuid}
     Top:
       name: top
       in: query
@@ -777,6 +865,35 @@ components:
         topProducts:
           type: array
           items: {$ref: '#/components/schemas/TopProduct'}
+    DayTotals:
+      type: object
+      required: [date, currency, salesCount, quantity, turnover]
+      properties:
+        date: {type: string, format: date}
+        currency: {$ref: '#/components/schemas/Currency'}
+        salesCount: {type: integer, minimum: 0}
+        quantity: {type: integer, minimum: 0}
+        turnover: {$ref: '#/components/schemas/Money'}
+    DayProduct:
+      type: object
+      required: [date, productId, quantity, turnover]
+      properties:
+        date: {type: string, format: date}
+        productId: {type: string, format: uuid}
+        quantity: {type: integer, minimum: 0}
+        turnover: {$ref: '#/components/schemas/Money'}
+    DailyStatsOut:
+      type: object
+      required: [days, products]
+      properties:
+        days:
+          type: array
+          description: Sorted by date, then currency; every date of the window.
+          items: {$ref: '#/components/schemas/DayTotals'}
+        products:
+          type: array
+          description: Only days with sales; sorted by date, quantity (descending), productId.
+          items: {$ref: '#/components/schemas/DayProduct'}
     ClosingIn:
       type: object
       required: [date]

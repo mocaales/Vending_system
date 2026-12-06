@@ -92,16 +92,18 @@ export interface paths {
         get: operations["listAlerts"];
         put?: never;
         /**
-         * Report low stock of a machine (internal)
-         * @description Internal, Inventory only; never routed to external clients. The report lists the slots
-         *     of one machine that are at or below their threshold. It is the full current picture:
-         *     - no active `LOW_STOCK` alert and `slots` not empty: opens one (201);
+         * Report low stock or expiring stock of a machine (internal)
+         * @description Internal, Inventory only; never routed to external clients. The report is of type
+         *     `LOW_STOCK` (slots at or below their threshold) or `EXPIRING_SOON` (slots whose batch
+         *     expires within Inventory's `EXPIRY_WARNING_DAYS`, expired stock included). It is the full
+         *     current picture for that type:
+         *     - no active alert of the type and `slots` not empty: opens one (201);
          *     - an active alert and `slots` not empty: replaces its slot list (200);
          *     - `slots` empty: resolves the active alert automatically (200), or changes nothing
          *       when there is none (200).
-         *     Idempotent by `version` (increasing per machine): a version lower than or equal to the
-         *     last accepted one returns 200 without change (`outcome: IGNORED`). `LOW_STOCK` is
-         *     resolved only by this report, never by an operator.
+         *     Idempotent by `version` (increasing per machine and type, independent between the two
+         *     types): a version lower than or equal to the last accepted one returns 200 without change
+         *     (`outcome: IGNORED`). Both types are resolved only by this report, never by an operator.
          */
         post: operations["reportLowStock"];
         delete?: never;
@@ -145,7 +147,7 @@ export interface paths {
          * @description Allowed only for `TEMPERATURE_HIGH`, `DOOR_OPEN` and `OFFLINE`; does not require
          *     acknowledgement. Sets `resolution: MANUAL`. If the condition persists, the next
          *     evaluation opens a new alert. Repeating the call on a resolved alert returns 200
-         *     without change. `LOW_STOCK` returns 409 `ALERT_TYPE_NOT_RESOLVABLE`.
+         *     without change. `LOW_STOCK` and `EXPIRING_SOON` return 409 `ALERT_TYPE_NOT_RESOLVABLE`.
          */
         put: operations["resolveAlert"];
         post?: never;
@@ -220,7 +222,7 @@ export interface components {
         /** @enum {string} */
         Reachability: "ONLINE" | "OFFLINE" | "UNKNOWN";
         /** @enum {string} */
-        AlertType: "TEMPERATURE_HIGH" | "DOOR_OPEN" | "OFFLINE" | "LOW_STOCK";
+        AlertType: "TEMPERATURE_HIGH" | "DOOR_OPEN" | "OFFLINE" | "LOW_STOCK" | "EXPIRING_SOON";
         /**
          * @description Independent of acknowledgement.
          * @enum {string}
@@ -299,12 +301,39 @@ export interface components {
         LowStockReport: {
             /** Format: uuid */
             machineId: string;
-            /** @enum {string} */
-            type: "LOW_STOCK";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "LowStockReport";
             /** @description Increasing per machine; a version not above the last accepted one is ignored. */
             version: number;
             /** @description Slots at or below their threshold. Empty resolves the alert. */
             slots: components["schemas"]["LowStockSlot"][];
+        };
+        ExpiringSoonSlot: {
+            /** @example A1 */
+            slotCode: string;
+            /** Format: uuid */
+            productId: string;
+            batchCode: string;
+            /** Format: date */
+            expiryDate: string;
+            quantity: number;
+        };
+        /** @description Full current expiring-stock picture of one machine, sent by Inventory. */
+        ExpiringSoonReport: {
+            /** Format: uuid */
+            machineId: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "ExpiringSoonReport";
+            /** @description Increasing per machine, independent of the `LOW_STOCK` version. */
+            version: number;
+            /** @description Slots whose batch expires soon or has expired. Empty resolves the alert. */
+            slots: components["schemas"]["ExpiringSoonSlot"][];
         };
         LowStockReportResult: {
             /**
@@ -346,8 +375,8 @@ export interface components {
             resolution: components["schemas"]["Resolution"] | null;
             resolutionNote: string | null;
             notification: components["schemas"]["AlertNotification"];
-            /** @description Only for `LOW_STOCK`. */
-            slots?: components["schemas"]["LowStockSlot"][];
+            /** @description Only for `LOW_STOCK` and `EXPIRING_SOON`; the slot shape follows `type`. */
+            slots?: (components["schemas"]["LowStockSlot"] | components["schemas"]["ExpiringSoonSlot"])[];
         };
         AlertList: {
             items: components["schemas"]["AlertOut"][];
@@ -713,7 +742,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LowStockReport"];
+                "application/json": components["schemas"]["LowStockReport"] | components["schemas"]["ExpiringSoonReport"];
             };
         };
         responses: {
@@ -726,7 +755,7 @@ export interface operations {
                     "application/json": components["schemas"]["LowStockReportResult"];
                 };
             };
-            /** @description A new `LOW_STOCK` alert was opened. */
+            /** @description A new `LOW_STOCK` or `EXPIRING_SOON` alert was opened. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -832,7 +861,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["AlertNotFound"];
-            /** @description `ALERT_TYPE_NOT_RESOLVABLE`: `LOW_STOCK` is resolved only by the Inventory report. */
+            /** @description `ALERT_TYPE_NOT_RESOLVABLE`: `LOW_STOCK` and `EXPIRING_SOON` are resolved only by the Inventory report. */
             409: {
                 headers: {
                     [name: string]: unknown;
