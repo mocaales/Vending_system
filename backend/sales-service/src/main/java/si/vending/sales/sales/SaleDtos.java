@@ -203,4 +203,13 @@ public final class SaleDtos {
   public record TopProduct(UUID productId, long quantity, String turnover) {}
 
   public record SalesStatsOut(List<Totals> totals, List<TopProduct> topProducts) {}
+
+  /** One day and currency of the daily series; quiet days carry zeros. */
+  public record DayTotals(
+      java.time.LocalDate date, String currency, long salesCount, long quantity, String turnover) {}
+
+  public record DayProduct(
+      java.time.LocalDate date, UUID productId, long quantity, String turnover) {}
+
+  public record DailyStatsOut(List<DayTotals> days, List<DayProduct> products) {}
 }
