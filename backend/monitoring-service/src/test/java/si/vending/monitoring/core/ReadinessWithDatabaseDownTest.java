@@ -10,6 +10,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import si.vending.monitoring.core.support.AbstractApiTest;
+import si.vending.monitoring.core.support.DatabaseRoles;
 import si.vending.monitoring.core.support.Http;
 
 /**
@@ -31,9 +32,7 @@ class ReadinessWithDatabaseDownTest {
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", DB::getJdbcUrl);
-    registry.add("spring.datasource.username", DB::getUsername);
-    registry.add("spring.datasource.password", DB::getPassword);
+    DatabaseRoles.register(registry, DB);
   }
 
   @Value("${local.server.port}")
