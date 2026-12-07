@@ -189,6 +189,50 @@ components:
         offset:
           type: integer
 
+    AuditEvent:
+      type: object
+      description: Ena ne-GET zahteva operaterja (#158); brez teles, glav, gesel, žetonov in ključev.
+      required: [id, occurredAt, operatorId, operatorEmail, method, path, statusCode, traceId]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        operatorId:
+          type: string
+          format: uuid
+        operatorEmail:
+          type: string
+        method:
+          type: string
+          enum: [POST, PUT, PATCH, DELETE]
+        path:
+          type: string
+          description: Pot zahteve brez poizvedbe, npr. /api/v1/products.
+        statusCode:
+          type: integer
+          description: Status odgovora, tudi zavrnjene zahteve (npr. 403, 409).
+        traceId:
+          type: [string, "null"]
+
+    PageAuditEvents:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+
     PublicMachine:
       type: object
       required: [id, name, address, latitude, longitude, available]
@@ -750,6 +794,71 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "422":
           description: Napačni podatki
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  # ── AUDIT ─────────────────────────────────────────────────────────────────
+  /api/v1/audit:
+    get:
+      tags: [operators]
+      summary: Revizijska sled dejanj operaterjev
+      description: >-
+        Vsaka ne-GET zahteva prijavljenega operaterja (prehod, operaterji, seja, geslo), uspešna
+        ali zavrnjena. Najnovejše najprej; `from` je vključen, `to` ni. Samo ADMIN.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: operatorId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 200
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        "200":
+          description: Dogodki revizijske sledi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageAuditEvents"
+        "422":
+          description: Napačen parameter (VALIDATION_ERROR), npr. limit nad 200
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Ni prijavljen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Vloga ni ADMIN (ROLE_FORBIDDEN)
           content:
             application/json:
               schema:

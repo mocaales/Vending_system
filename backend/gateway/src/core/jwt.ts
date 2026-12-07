@@ -122,6 +122,9 @@ export const requireOperator = (db: Pool, options: OperatorGuardOptions = {}): R
       return;
     }
 
+    // known before the role check, so a forbidden attempt is also in the audit trail (#158)
+    res.locals.operatorPayload = payload;
+
     const role: OperatorRole = payload.role;
     const forbidden =
       (options.adminOnly && role !== "ADMIN") ||
@@ -132,7 +135,6 @@ export const requireOperator = (db: Pool, options: OperatorGuardOptions = {}): R
     }
 
     res.locals.operatorRole = role;
-    res.locals.operatorPayload = payload;
     req.headers["x-operator-id"] = payload.sub;
     req.headers["x-service-token"] = config.gatewayServiceToken;
     next();
