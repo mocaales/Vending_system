@@ -144,4 +144,91 @@ describe("InventoryPage", () => {
 
     expect(await screen.findByText("Odpisano: A1 (Stari jogurt, 3 kos)")).toBeInTheDocument();
   });
+
+  describe("expiring stock (#165)", () => {
+    // 8. 12. 2026 ob 11:00 v Ljubljani; ponaredimo samo Date, časovniki ostanejo pravi
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-08T10:00:00Z"));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const B1 = { ...A1, slot: "B1", productId: "p2", batchCode: "L0", expiryDate: "2026-12-07" };
+    const FRESH = { ...A1, expiryDate: "2026-12-20" };
+
+    it("labels slots that expire soon or have expired", async () => {
+      await openMachine({ "GET /api/v1/inventory/m1": [200, page([A1, A2, B1])] });
+
+      expect(row("A1")).toHaveTextContent("poteče čez 2 dni");
+      expect(row("B1")).toHaveTextContent("poteklo");
+      expect(row("A2")).not.toHaveTextContent(/poteč|poteklo/);
+    });
+
+    it("shows only critical slots when filtered", async () => {
+      await openMachine({ "GET /api/v1/inventory/m1": [200, page([A1, A2, B1])] });
+
+      fireEvent.click(screen.getByLabelText("Samo kritični predali"));
+
+      expect(screen.queryByRole("cell", { name: "A2" })).not.toBeInTheDocument();
+      expect(row("A1")).toBeInTheDocument();
+      expect(row("B1")).toBeInTheDocument();
+    });
+
+    it("says so when no slot is critical", async () => {
+      await openMachine({ "GET /api/v1/inventory/m1": [200, page([FRESH, A2])] });
+
+      fireEvent.click(screen.getByLabelText("Samo kritični predali"));
+
+      expect(screen.getByText("Ni kritičnih predalov.")).toBeInTheDocument();
+    });
+
+    it("empties an expired slot from its label", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const sent = await openMachine({
+        "GET /api/v1/inventory/m1": [200, page([A1, B1])],
+        "DELETE /api/v1/inventory/m1/B1": [204, null],
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "poteklo – izprazni" }));
+
+      await waitFor(() =>
+        expect(sentTo(sent, "DELETE", "/api/v1/inventory/m1/B1")).toHaveLength(1),
+      );
+    });
+  });
+
+  describe("loading stock", () => {
+    const choose = async (stock: Routes[string]) => {
+      fakeGateway({ ...routes, "GET /api/v1/inventory/m1": stock });
+      render(
+        <MemoryRouter>
+          <InventoryPage />
+        </MemoryRouter>,
+      );
+      await screen.findByRole("option", { name: "MB FERI" });
+      fireEvent.change(screen.getByLabelText("Avtomat"), { target: { value: "m1" } });
+    };
+
+    it("shows a loading notice until stock arrives", async () => {
+      await choose([200, page([A1])]);
+
+      expect(screen.getByRole("status")).toHaveTextContent("Nalagam zalogo");
+      expect(await screen.findByText("Mleko 1 l")).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("shows an error and no table when stock fails", async () => {
+      await choose([500, gatewayError("INTERNAL_ERROR")]);
+
+      expect(await screen.findByText("Prišlo je do napake na strežniku.")).toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
+
+    it("says the service is unavailable when Inventory does not answer", async () => {
+      await choose([503, gatewayError("DEPENDENCY_UNAVAILABLE")]);
+
+      expect(await screen.findByText("Storitev trenutno ni dosegljiva.")).toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
+  });
 });

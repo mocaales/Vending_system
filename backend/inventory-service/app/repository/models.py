@@ -72,13 +72,14 @@ class Refill(Base):
     quantity: Mapped[int]
 
 
-class LowStockReport(Base):
-    """Outbox nizke zaloge: zadnje poročilo za avtomat. Delavec ga pošlje v Monitoring, dokler
-    poslana verzija (sent_version) ni enaka zadnji (version)."""
+class AlertReport(Base):
+    """Outbox za Monitoring: zadnje poročilo avtomata za tip (LOW_STOCK ali EXPIRING_SOON).
+    Delavec ga pošilja, dokler poslana verzija (sent_version) ni enaka zadnji (version)."""
 
-    __tablename__ = "low_stock_reports"
+    __tablename__ = "alert_reports"
 
     machine_id: Mapped[UUID] = mapped_column(primary_key=True)
+    type: Mapped[str] = mapped_column(String(20), primary_key=True)
     version: Mapped[int] = mapped_column(BigInteger)  # narašča ob vsaki spremembi seznama
     slots: Mapped[list] = mapped_column(JSONB)  # [{slotCode, productId, quantity, ...}]
     sent_version: Mapped[int] = mapped_column(BigInteger)

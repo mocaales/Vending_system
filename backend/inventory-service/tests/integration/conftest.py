@@ -1,8 +1,11 @@
 """Integracijski testi tečejo na pravi bazi PostgreSQL v zabojniku (Testcontainers)."""
 
+import json
+
 import httpx
 import pytest
 from app.clients.machine import MachineClient, get_machine_client
+from app.clients.monitoring import MonitoringClient
 from app.clients.product import ProductClient, get_product_client
 from app.core.database import Base
 from fastapi.testclient import TestClient
@@ -90,3 +93,22 @@ def empty_tables(client, owner_engine):
     if tables:
         with owner_engine.begin() as connection:
             connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+
+@pytest.fixture
+def monitoring():
+    """Lažni Monitoring: shrani prejeta poročila; `down` pomeni, da ne odgovarja."""
+    fake = {"reports": [], "requests": [], "down": False}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if fake["down"]:
+            raise httpx.ConnectError("monitoring is down")
+        fake["requests"].append(request)
+        fake["reports"].append(json.loads(request.content))
+        return httpx.Response(201, json={"outcome": "OPENED"})
+
+    transport = httpx.MockTransport(handle)
+    fake["client"] = MonitoringClient(
+        "Monitoring", "http://monitoring", "inventory-token", transport
+    )
+    return fake

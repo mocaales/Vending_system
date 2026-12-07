@@ -1,21 +1,15 @@
 """Outbox nizke zaloge in pošiljanje poročil LOW_STOCK v Monitoring (issue #33)."""
 
-import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from uuid import uuid4
 
-import httpx
-import pytest
-from app.clients.monitoring import MonitoringClient
-from app.core.database import get_engine
 from app.domain.expiry import local_today
-from app.domain.low_stock import send_pending
-from sqlalchemy.orm import Session
 from tests.integration.helpers import (
     OPERATOR,
     SALES,
     add_machine,
+    deliver_reports,
     put_slot,
     refill,
     refill_body,
@@ -23,31 +17,9 @@ from tests.integration.helpers import (
 )
 
 
-@pytest.fixture
-def monitoring():
-    """Lažni Monitoring: shrani prejeta poročila; `down` pomeni, da ne odgovarja."""
-    fake = {"reports": [], "requests": [], "down": False}
-
-    def handle(request: httpx.Request) -> httpx.Response:
-        if fake["down"]:
-            raise httpx.ConnectError("monitoring is down")
-        fake["requests"].append(request)
-        fake["reports"].append(json.loads(request.content))
-        return httpx.Response(201, json={"outcome": "OPENED"})
-
-    transport = httpx.MockTransport(handle)
-    fake["client"] = MonitoringClient(
-        "Monitoring", "http://monitoring", "inventory-token", transport
-    )
-    return fake
-
-
 def deliver(monitoring):
-    """En prehod delavca; vrne poročila, ki jih je Monitoring prejel v tem prehodu."""
-    before = len(monitoring["reports"])
-    with Session(get_engine()) as session:
-        send_pending(session, monitoring["client"])
-    return monitoring["reports"][before:]
+    """Poslana poročila LOW_STOCK v enem prehodu delavca."""
+    return deliver_reports(monitoring, "LOW_STOCK")
 
 
 def sell(client, machine_id, product_id, slot="A1"):

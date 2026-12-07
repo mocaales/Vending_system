@@ -4,6 +4,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from app.core.database import get_engine
+from app.domain.alerts import send_pending
 from app.domain.expiry import local_today
 from app.repository.models import Movement
 from sqlalchemy import select
@@ -82,3 +83,11 @@ def refill_body(machine_id, product_id, **changes):
 
 def refill(client, body):
     return client.post("/v1/inventory/refill", json=body, headers=OPERATOR)
+
+
+def deliver_reports(monitoring, alert_type):
+    """En prehod delavca; vrne poročila danega tipa, ki jih je Monitoring prejel v tem prehodu."""
+    before = len(monitoring["reports"])
+    with Session(get_engine()) as session:
+        send_pending(session, monitoring["client"])
+    return [r for r in monitoring["reports"][before:] if r["type"] == alert_type]

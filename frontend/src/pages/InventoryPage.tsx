@@ -12,6 +12,7 @@ import {
 } from "../api/client";
 import { getErrorMessage } from "../api/errors";
 import { Field } from "../components/Field";
+import { expiryLabel } from "../expiry";
 
 const errorText = (err: unknown) =>
   err instanceof GatewayError ? getErrorMessage(err.body.code) : "Napaka.";
@@ -31,6 +32,9 @@ export default function InventoryPage() {
   const [action, setAction] = useState<Action | null>(null);
   const [removed, setRemoved] = useState<RemovedOut[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false); // zaloga izbranega avtomata je naložena
+  const [criticalOnly, setCriticalOnly] = useState(false);
 
   useEffect(() => {
     machinesApi
@@ -45,21 +49,36 @@ export default function InventoryPage() {
       .catch((err) => setError(errorText(err)));
   }, []);
 
-  const loadStock = () =>
-    inventoryApi
+  const loadStock = () => {
+    setLoading(true);
+    return inventoryApi
       .machine(machineId)
-      .then((res) => setStock(res.items))
-      .catch((err) => setError(errorText(err)));
+      .then((res) => {
+        setStock(res.items);
+        setLoaded(true);
+      })
+      .catch((err) => setError(errorText(err)))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
     setAction(null);
     setRemoved(null);
     setError(null);
+    setLoaded(false);
     if (machineId) loadStock();
   }, [machineId]);
 
   const machine = machines.find((m) => m.id === machineId);
   const productName = (id: string | null) => products.find((p) => p.id === id)?.name ?? id;
+
+  // vsak predal avtomata z zalogo (brez zapisa: ni nastavljen) in oznako roka
+  const rows = (machine?.slots ?? []).map(({ slotCode }) => {
+    const slot = stock.find((s) => s.slot === slotCode);
+    const label = slot?.productId ? expiryLabel(slot.expiryDate) : null;
+    return { slotCode, slot, label };
+  });
+  const shown = criticalOnly ? rows.filter((r) => r.label) : rows;
 
   const handleEmpty = async (slot: string) => {
     if (!confirm(`Izpraznim predal ${slot}?`)) return;
@@ -110,9 +129,20 @@ export default function InventoryPage() {
             Odpiši potekle
           </button>
         )}
+        {machine && (
+          <label className="flex-row" style={{ gap: 6 }}>
+            <input
+              type="checkbox"
+              checked={criticalOnly}
+              onChange={(e) => setCriticalOnly(e.target.checked)}
+            />
+            Samo kritični predali
+          </label>
+        )}
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
+      {loading && <p role="status">Nalagam zalogo …</p>}
 
       {removed && (
         <div className="alert alert-success">
@@ -139,7 +169,9 @@ export default function InventoryPage() {
         />
       )}
 
-      {machine && (
+      {machine && loaded && criticalOnly && shown.length === 0 && <p>Ni kritičnih predalov.</p>}
+
+      {machine && loaded && shown.length > 0 && (
         <div className="table-wrap">
           <table>
             <thead>
@@ -154,8 +186,7 @@ export default function InventoryPage() {
               </tr>
             </thead>
             <tbody>
-              {machine.slots.map(({ slotCode }) => {
-                const slot = stock.find((s) => s.slot === slotCode); // brez zapisa: ni nastavljen
+              {shown.map(({ slotCode, slot, label }) => {
                 const filled = Boolean(slot?.productId);
                 return (
                   <tr key={slotCode}>
@@ -164,7 +195,21 @@ export default function InventoryPage() {
                       {filled ? productName(slot!.productId) : slot ? "prazen" : "ni nastavljen"}
                     </td>
                     <td>{slot?.batchCode}</td>
-                    <td>{slot?.expiryDate}</td>
+                    <td>
+                      {slot?.expiryDate}{" "}
+                      {label?.expired && (
+                        <button
+                          type="button"
+                          className="badge badge-expired"
+                          onClick={() => handleEmpty(slotCode)}
+                        >
+                          poteklo – izprazni
+                        </button>
+                      )}
+                      {label && !label.expired && (
+                        <span className="badge badge-expiring">{label.text}</span>
+                      )}
+                    </td>
                     <td>{slot?.quantity ?? 0}</td>
                     <td>{slot?.lowStockThreshold}</td>
                     <td>
