@@ -11,6 +11,7 @@ import httpx
 
 from simulator.config import ConfigError, load_machines, parse_settings
 from simulator.device import Simulator
+from simulator.queue import EventQueue
 from simulator.sender import Sender
 
 # Zabojnik je zdrav, dokler se ta datoteka osvežuje (healthcheck v docker-compose.yml).
@@ -29,8 +30,11 @@ def main(argv: list[str] | None = None) -> int:
 
     codes = ", ".join(machine["code"] for machine in machines)
     logging.info("Simulating %s via %s", codes, settings.gateway)
+    queue = EventQueue(settings.queue_file)
+    if waiting := len(queue.pending()):  # dogodki, ki pred ustavitvijo niso bili sprejeti
+        logging.info("%d undelivered event(s) from %s will be sent", waiting, settings.queue_file)
     with httpx.Client(base_url=settings.gateway, timeout=5.0) as http:
-        simulator = Simulator(machines, Sender(http), settings, datetime.now(UTC))
+        simulator = Simulator(machines, Sender(http, queue), settings, datetime.now(UTC))
         try:
             while True:
                 simulator.step(datetime.now(UTC))

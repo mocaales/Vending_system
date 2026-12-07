@@ -571,7 +571,7 @@ Denar je decimalen, časi so UTC. Podatki prodaje se po sprejemu ne spreminjajo;
 
 ```
 
-- Simulator dogodek hrani in ga pošilja, dokler ne dobi 2xx.
+- Simulator dogodek zapiše v trajno vrsto (SQLite v volumnu `simulator-queue`), preden ga prvič pošlje, in ga izbriše šele ob 2xx. Po ponovnem zagonu pošlje neposlane dogodke z istim `saleId` oziroma `measurementId`. Brez odgovora, 429 in 5xx ponavlja po vrsti z naraščajočim zamikom (1 s, 2 s, 4 s … največ 60 s); trajno zavrnjen dogodek (400, 401, 403, 409, 422) odstrani in zabeleži.
 - Neznan ključ: 401. Ključ druge naprave: 403 `MACHINE_KEY_MISMATCH`.
 - Product ali Inventory nedosegljiv ob sprejemu: 503, nič se ne shrani, simulator ponovi.
 - Zmanjšanje se ponavlja z naraščajočim zamikom, dokler Inventory ne odgovori.
