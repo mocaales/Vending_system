@@ -279,7 +279,7 @@ services:
       VIEW_STALE_MAX_SECONDS: ${VIEW_STALE_MAX_SECONDS:-300}
       BOOTSTRAP_OPERATOR_EMAIL: ${BOOTSTRAP_OPERATOR_EMAIL:-admin@vending.local}
       BOOTSTRAP_OPERATOR_PASSWORD: ${BOOTSTRAP_OPERATOR_PASSWORD:?Nastavi BOOTSTRAP_OPERATOR_PASSWORD v .env}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,https://localhost:5443}
       MACHINE_URL: http://machine-service:8000
       MONITORING_URL: http://monitoring-service:8000
       PRODUCT_URL: http://product-service:8000
@@ -309,6 +309,48 @@ services:
       test: ["CMD", "curl", "-sf", "http://127.0.0.1:5173"]
       interval: 10s
       timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 64m
+    restart: unless-stopped
+
+  # HTTPS (profil tls): docker compose --profile tls up -d --build.
+  # Web UI na https://localhost:5443, gateway na https://localhost:8443; brez profila ostane samo HTTP.
+  # Isti UI kot frontend, zgrajen z naslovom gatewaya prek HTTPS (brskalnik ne dovoli HTTP klicev s strani HTTPS).
+  frontend-tls:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: https://localhost:8443
+    profiles: ["tls"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:5173"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 64m
+    restart: unless-stopped
+
+  # Caddy konča TLS in posreduje po HTTP v omrežju Compose; certifikat izda lokalna CA (tls internal).
+  tls-proxy:
+    build: ./infra/tls-proxy
+    profiles: ["tls"]
+    ports:
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:5443:5443"
+    volumes:
+      # lokalna CA in certifikati: preživijo ponovni zagon
+      - tls-proxy-data:/data
+    depends_on:
+      gateway:
+        condition: service_healthy
+      frontend-tls:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://localhost:8443/health/ready"]
+      interval: 10s
+      timeout: 3s
       retries: 5
       start_period: 10s
     mem_limit: 64m
@@ -360,3 +402,4 @@ volumes:
   sales-db-data:
   gateway-db-data:
   simulator-queue:
+  tls-proxy-data:

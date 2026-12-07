@@ -1,0 +1,17 @@
+# TLS proxy (profil tls): zunanji dostop prek HTTPS, notranji promet ostane HTTP.
+# Certifikat izda lastna lokalna CA (tls internal); brskalnik ji privzeto ne zaupa.
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+https://localhost:8443 {
+	tls internal
+	reverse_proxy gateway:8000
+}
+
+https://localhost:5443 {
+	tls internal
+	reverse_proxy frontend-tls:5173
+}
