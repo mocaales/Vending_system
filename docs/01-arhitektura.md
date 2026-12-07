@@ -400,7 +400,7 @@ Pet storitev in gateway ima vsak svojo bazo PostgreSQL v svojem zabojniku in svo
 | Product (Nejc) | Sales (Aleš) | arhiviranje samo brez odprte uskladitve (409 `PRODUCT_HAS_OPEN_RECONCILIATION`) | 503, izdelek ostane aktiven |
 | Inventory (Nejc) | Machine (Aleš) | avtomat in predal obstajata, avtomat ni umaknjen | 503, nič se ne shrani |
 | Inventory (Nejc) | Product (Nejc) | izdelek obstaja in je aktiven | 503, nič se ne shrani |
-| Inventory (outbox) | Monitoring (Aleš) | alarm `LOW_STOCK` | ostane v outboxu, ponavlja |
+| Inventory (outbox) | Monitoring (Aleš) | alarma `LOW_STOCK` in `EXPIRING_SOON` | ostane v outboxu, ponavlja |
 | Sales (Aleš) | Product, Inventory (Nejc) | ob sprejemu prodaje preveri izdelek in predal | 503, nič se ne shrani, simulator ponovi |
 | Sales (outbox) | Inventory (Nejc) | enkratno zmanjšanje zaloge po `saleId` | `PENDING`, ponavlja |
 | Simulator (Nejc) | Gateway (Darko) | meritve in prodaje | dogodek hrani in ponavlja |
@@ -415,7 +415,7 @@ Vsaka komponenta kliče vsaj eno komponento drugega člana: Machine, Monitoring 
 | Machine | avtomati, predali (`slotCode`), ključi avtomatov | status: `ACTIVE`, `SERVICE`, `RETIRED`; ključ: `ACTIVE`, `REVOKED` |
 | Monitoring | meritve, alarmi, pragovi, e-poštni outbox | alarm: `ACTIVE`, `RESOLVED`; razrešitev: `AUTO`, `MANUAL`; tip: `TEMPERATURE_HIGH`, `DOOR_OPEN`, `OFFLINE`, `LOW_STOCK` |
 | Product | izdelki, kategorije | `ACTIVE`, `ARCHIVED` |
-| Inventory | zaloga predala, serije, premiki, outbox nizke zaloge | premik: `SET`, `REFILL`, `REMOVAL`, `SALE`; rezultat: `APPLIED`, `NEEDS_RECONCILIATION` |
+| Inventory | zaloga predala, serije, premiki, outbox alarmov `LOW_STOCK` in `EXPIRING_SOON` | premik: `SET`, `REFILL`, `REMOVAL`, `SALE`; rezultat: `APPLIED`, `NEEDS_RECONCILIATION` |
 | Sales | prodaje, dnevni zaključki, outbox zmanjšanj | uskladitev: `PENDING`, `APPLIED`, `NEEDS_RECONCILIATION`, `RESOLVED`; zaključek: `DRAFT`, `CONFIRMED` |
 
 Denar je decimalen, časi so UTC. Podatki prodaje se po sprejemu ne spreminjajo; spremeni se samo stanje uskladitve.
@@ -745,6 +745,7 @@ Testi baze tečejo na Postgresu v Testcontainers. Zagon celote: §10.
 | `CORS_ORIGINS` | gateway | izvor Web UI (`http://localhost:5173`) |
 | `GATEWAY_SERVICE_TOKEN`, `MACHINE_SERVICE_TOKEN`, `MONITORING_SERVICE_TOKEN`, `PRODUCT_SERVICE_TOKEN`, `INVENTORY_SERVICE_TOKEN`, `SALES_SERVICE_TOKEN` | klicatelj in klicane storitve | notranji žetoni |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `ALERT_EMAIL_TO`, `ALERT_ESCALATION_EMAIL_TO` | monitoring | e-pošta alarmov; `ALERT_EMAIL_TO` je en ali več naslovov, ločenih z vejico; `ALERT_ESCALATION_EMAIL_TO` je prejemnik eskalacij (prazno = `ALERT_EMAIL_TO`) |
+| `EXPIRY_WARNING_DAYS` | inventory | koliko dni pred rokom je predal v alarmu `EXPIRING_SOON` (privzeto 2) |
 | `VITE_API_URL` | frontend ob gradnji | naslov gatewaya (`http://localhost:8080`) |
 
 Compose iz teh vrednosti sestavi povezavo do baze: Python (product-, inventory-service) `DATABASE_URL=postgresql+psycopg://product_app:<geslo>@product-db:5432/product` za izvajalno vlogo in `MIGRATION_DATABASE_URL` (lastnik `product`) za migracije, Node enako `DATABASE_URL=postgres://gateway_app:<geslo>@gateway-db:5432/gateway` in `MIGRATION_DATABASE_URL`, Java (machine-, monitoring-, sales-service) `SPRING_DATASOURCE_URL=jdbc:postgresql://machine-db:5432/machine` s `SPRING_DATASOURCE_USERNAME` in `SPRING_DATASOURCE_PASSWORD` za izvajalno vlogo ter `SPRING_FLYWAY_USER` in `SPRING_FLYWAY_PASSWORD` za migracije. Naslovi storitev (`MACHINE_URL`, `MONITORING_URL`, `PRODUCT_URL`, `INVENTORY_URL`, `SALES_URL`, za simulator `GATEWAY_URL`) so v `docker-compose.yml`, ne v `.env`.

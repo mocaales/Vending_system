@@ -41,8 +41,13 @@ def monitoring_url() -> str:
 
 
 def low_stock_worker_enabled() -> bool:
-    """Delavec outboxa nizke zaloge teče v ozadju; testi ga izklopijo z LOW_STOCK_WORKER=off."""
+    """Delavec outboxa poročil teče v ozadju; testi ga izklopijo z LOW_STOCK_WORKER=off."""
     return os.environ.get("LOW_STOCK_WORKER", "on") != "off"
+
+
+def expiry_warning_days() -> int:
+    """Koliko dni pred rokom je predal v poročilu EXPIRING_SOON (privzeto 2)."""
+    return int(os.environ.get("EXPIRY_WARNING_DAYS", "2"))
 
 
 def jwt_secret() -> str:

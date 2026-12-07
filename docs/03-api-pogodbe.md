@@ -172,6 +172,7 @@ Predal je `(machineId, slot)`, kjer je `slot` = `slotCode`. Prazen predal nima i
 - Predal v odgovoru: `machineId`, `slot`, `productId`, `batchCode` (največ 40 znakov), `expiryDate`, `quantity`, `lowStockThreshold`; pri praznem predalu so `productId`, `batchCode` in `expiryDate` `null`. Predal, ki še ni bil nastavljen, nima zapisa (404 `SLOT_NOT_FOUND`); `GET /inventory/{machineId}` vrne samo zapise, razvrščene po `slot`. `PRODUCT_MISMATCH` velja tudi za prazen predal in ima prednost pred `INSUFFICIENT_STOCK`.
 - Premik (`type`): `SET`, `REFILL`, `REMOVAL`, `SALE`.
 - Nizka zaloga: predal z izdelkom in količino do praga (`quantity <= lowStockThreshold`) je v poročilu `POST /v1/alerts` (outbox). Vsaka sprememba seznama nizkih predalov (prodaja, polnitev, nastavitev, sprememba praga, praznjenje, odpis) zapiše novo verzijo; pošlje se zadnja, starejše Monitoring zavrne. Predal brez izdelka v poročilu ni.
+- Kmalu potečen rok: predal z izdelkom, ki mu rok poteče v `EXPIRY_WARNING_DAYS` dneh (privzeto 2; `expiryDate − danes ≤ EXPIRY_WARNING_DAYS` po lokalnem datumu Europe/Ljubljana, potekla zaloga do praznjenja vključno), je v poročilu `POST /v1/alerts` s `type: EXPIRING_SOON` (isti outbox, ločena verzija). Seznam se preračuna ob vsaki spremembi zaloge in enkrat na dan ob 00:05 (Europe/Ljubljana) ter takoj po zagonu, ker nov dan spremeni seznam brez spremembe zaloge.
 - Statične poti (`movements`, `refill`, `expired`, `product/...`) so registrirane pred potmi z `{machineId}`.
 
 ## 8. Sales (Aleš)

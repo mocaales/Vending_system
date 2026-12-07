@@ -2,7 +2,7 @@
 
 from datetime import UTC, date, datetime
 
-from app.domain.expiry import is_expired, local_today
+from app.domain.expiry import LJUBLJANA, daily_refresh_due, is_expired, local_today
 
 EXPIRY = date(2026, 11, 30)
 
@@ -25,3 +25,29 @@ def test_summer_time_is_two_hours_ahead():
 
 def test_not_expired_before_expiry_day():
     assert not is_expired(EXPIRY, datetime(2026, 11, 1, 12, 0, tzinfo=UTC))
+
+
+def ljubljana(year, month, day, hour, minute):
+    """Lokalni čas v Ljubljani kot UTC (testi pozimi, UTC+1, razen kjer je navedeno)."""
+    return datetime(year, month, day, hour, minute, tzinfo=LJUBLJANA).astimezone(UTC)
+
+
+def test_daily_refresh_runs_after_five_past_midnight():
+    yesterday = date(2026, 12, 7)
+    assert not daily_refresh_due(yesterday, ljubljana(2026, 12, 8, 0, 4))
+    assert daily_refresh_due(yesterday, ljubljana(2026, 12, 8, 0, 5))
+
+
+def test_daily_refresh_runs_once_per_day():
+    today = date(2026, 12, 8)
+    assert not daily_refresh_due(today, ljubljana(2026, 12, 8, 15, 0))
+
+
+def test_daily_refresh_runs_after_start():
+    # Storitev je ob 00:05 morda ne tekla, zato preračuna ob prvem prehodu po zagonu.
+    assert daily_refresh_due(None, ljubljana(2026, 12, 8, 15, 0))
+
+
+def test_daily_refresh_on_summer_time_change():
+    # 28. 3. 2027 se ura premakne naprej; 00:05 v Ljubljani je še 23:05 UTC prejšnjega dne.
+    assert daily_refresh_due(date(2027, 3, 27), datetime(2027, 3, 27, 23, 5, tzinfo=UTC))
