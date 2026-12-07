@@ -548,6 +548,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Revizijska sled dejanj operaterjev
+         * @description Vsaka ne-GET zahteva prijavljenega operaterja (prehod, operaterji, seja, geslo), uspešna ali zavrnjena. Najnovejše najprej; `from` je vključen, `to` ni. Samo ADMIN.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    operatorId?: string;
+                    from?: string;
+                    to?: string;
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dogodki revizijske sledi */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageAuditEvents"];
+                    };
+                };
+                /** @description Ni prijavljen */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Vloga ni ADMIN (ROLE_FORBIDDEN) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Napačen parameter (VALIDATION_ERROR), npr. limit nad 200 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/machines": {
         parameters: {
             query?: never;
@@ -2803,6 +2875,29 @@ export interface components {
         };
         PageOperators: {
             items: components["schemas"]["OperatorOut"][];
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        /** @description Ena ne-GET zahteva operaterja (#158); brez teles, glav, gesel, žetonov in ključev. */
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            operatorId: string;
+            operatorEmail: string;
+            /** @enum {string} */
+            method: "POST" | "PUT" | "PATCH" | "DELETE";
+            /** @description Pot zahteve brez poizvedbe, npr. /api/v1/products. */
+            path: string;
+            /** @description Status odgovora, tudi zavrnjene zahteve (npr. 403, 409). */
+            statusCode: number;
+            traceId: string | null;
+        };
+        PageAuditEvents: {
+            items: components["schemas"]["AuditEvent"][];
             total: number;
             limit: number;
             offset: number;

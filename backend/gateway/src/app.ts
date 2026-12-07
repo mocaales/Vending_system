@@ -15,6 +15,8 @@ import { createDeviceRouter } from "./device/router";
 import { createOperatorsRouter } from "./operators/router";
 import { createPublicRouter } from "./public/router";
 import { createOperatorRouter } from "./operator/router";
+import { createAuditRouter } from "./audit/router";
+import { recordAudit } from "./audit/record";
 
 export const createApp = (db: Pool): express.Application => {
   const app = express();
@@ -33,6 +35,7 @@ export const createApp = (db: Pool): express.Application => {
   );
   app.use(express.json({ limit: "100kb" }));
   app.use(sanitizeHeaders);
+  app.use(recordAudit(db));
 
   app.use(createHealthRouter(db));
 
@@ -53,6 +56,7 @@ export const createApp = (db: Pool): express.Application => {
   app.use(createPublicRouter());
   app.use(createOperatorRouter(db));
   app.use(createOperatorsRouter(db));
+  app.use(createAuditRouter(db));
   app.use(createDeviceRouter());
   app.use(createProxyRouter(db));
 
