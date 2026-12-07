@@ -56,7 +56,7 @@ class Simulator:
             logger.warning("Connection %s", "lost" if offline else "restored")
             self.was_offline = offline
         if not offline:
-            self.sender.flush()
+            self.sender.flush(now)
 
     def measure(self, machine: dict, now: datetime) -> None:
         temperature = self.settings.temperature + self.rng.uniform(-0.3, 0.3)

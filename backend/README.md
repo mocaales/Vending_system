@@ -54,7 +54,7 @@ python -m simulator --door OPEN                                   # alarm DOOR_O
 python -m simulator --offline-after 60 --offline-for 400          # izguba povezave, alarm OFFLINE
 ```
 
-Neposlane dogodke (503, 504, gateway ni dosegljiv) ponavlja z istim ID-jem, dokler ne dobi 2xx. Vsi parametri: `python -m simulator --help`; enako se nastavijo z okoljem (`SIM_TEMPERATURE`, `SIM_DOOR`, `SIM_SALE_EVERY`, ...).
+Dogodke hrani v trajni vrsti (`--queue-file`, `SIM_QUEUE_FILE`; v Compose volumen `simulator-queue`), zato preživijo ponovni zagon. Neposlane (gateway ni dosegljiv, 429, 5xx) ponavlja z istim ID-jem in naraščajočim zamikom (največ 60 s), dokler ne dobi 2xx; trajno zavrnjene (npr. 422) odstrani in zabeleži. Vsi parametri: `python -m simulator --help`; enako se nastavijo z okoljem (`SIM_TEMPERATURE`, `SIM_DOOR`, `SIM_SALE_EVERY`, ...).
 
 ## Smoke test
 

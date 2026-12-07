@@ -1,8 +1,10 @@
-"""Simulator: dogodki po pogodbi, ponavljanje neposlanih in izguba povezave (issue #30)."""
+"""Simulator: dogodki po pogodbi, trajna vrsta neposlanih (#156) in izguba povezave (#30)."""
 
 import json
+import logging
 import random
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -10,7 +12,8 @@ import pytest
 from simulator.config import ConfigError, load_machines, parse_settings
 from simulator.device import Simulator
 from simulator.events import measurement_event, sale_event
-from simulator.sender import MEASUREMENTS_PATH, SALES_PATH, Sender
+from simulator.queue import EventQueue
+from simulator.sender import MAX_DELAY_SECONDS, MEASUREMENTS_PATH, SALES_PATH, Sender
 
 NOW = datetime(2026, 11, 26, 8, 30, tzinfo=UTC)
 SLOT = {
@@ -28,9 +31,10 @@ MACHINE = {
 
 
 @pytest.fixture
-def gateway():
-    """Lažni gateway: zapiše prejete dogodke; `status` je odgovor, `down` pomeni brez odgovora."""
-    fake = {"received": [], "status": 201, "down": False}
+def gateway(tmp_path):
+    """Lažni gateway: zapiše prejete dogodke; `status` je odgovor, `down` pomeni brez odgovora.
+    Vrsta pošiljatelja je v datoteki `queue`, kot v zabojniku."""
+    fake = {"received": [], "status": 201, "down": False, "queue": tmp_path / "queue.db"}
 
     def handle(request: httpx.Request) -> httpx.Response:
         if fake["down"]:
@@ -40,10 +44,13 @@ def gateway():
         )
         return httpx.Response(fake["status"], json={})
 
-    fake["sender"] = Sender(
-        httpx.Client(base_url="http://gateway", transport=httpx.MockTransport(handle))
-    )
+    fake["http"] = httpx.Client(base_url="http://gateway", transport=httpx.MockTransport(handle))
+    fake["sender"] = Sender(fake["http"], EventQueue(fake["queue"]))
     return fake
+
+
+def later(seconds):
+    return NOW + timedelta(seconds=seconds)
 
 
 def simulator(gateway, **changes):
@@ -103,14 +110,15 @@ def test_delivered_event_leaves_queue(gateway):
     assert gateway["sender"].pending == []
 
 
-@pytest.mark.parametrize("status", [503, 504])
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
 def test_unavailable_gateway_resends_same_event(gateway, status):
     gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
     gateway["status"] = status
-    gateway["sender"].flush()
+    gateway["sender"].flush(NOW)
+    assert len(gateway["sender"].pending) == 1  # ostane v vrsti
 
     gateway["status"] = 201
-    gateway["sender"].flush()
+    gateway["sender"].flush(later(1))
 
     assert [event for _, _, event in gateway["received"]] == [{"saleId": "1"}, {"saleId": "1"}]
     assert gateway["sender"].pending == []
@@ -129,13 +137,75 @@ def test_network_error_keeps_all_events_in_order(gateway):
     ]
 
 
-def test_rejected_event_is_not_retried(gateway):
+@pytest.mark.parametrize("status", [400, 401, 403, 409, 422])
+def test_rejected_event_is_removed_and_logged(gateway, status, caplog):
     gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
-    gateway["status"] = 422
+    gateway["status"] = status
 
-    gateway["sender"].flush()
+    with caplog.at_level(logging.WARNING, logger="simulator"):
+        gateway["sender"].flush()
 
     assert gateway["sender"].pending == []
+    assert f"rejected with {status}" in caplog.text
+
+
+# --- trajna vrsta (#156) -------------------------------------------------------------------
+
+
+def test_queued_events_are_sent_after_restart_with_same_id(gateway):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+    gateway["sender"].add(MEASUREMENTS_PATH, "mk_secret", {"measurementId": "2"})
+    gateway["down"] = True
+    gateway["sender"].flush(NOW)
+
+    # proces se ustavi; nov proces odpre isto datoteko vrste
+    gateway["down"] = False
+    restarted = Sender(gateway["http"], EventQueue(gateway["queue"]))
+    restarted.flush(NOW)
+
+    assert gateway["received"] == [
+        (SALES_PATH, "mk_secret", {"saleId": "1"}),
+        (MEASUREMENTS_PATH, "mk_secret", {"measurementId": "2"}),
+    ]
+    assert EventQueue(gateway["queue"]).pending() == []
+
+
+def test_event_is_stored_before_first_send(gateway):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+
+    # brez flush (npr. proces se ustavi takoj po nastanku dogodka)
+    assert [event for _, _, _, event in EventQueue(gateway["queue"]).pending()] == [{"saleId": "1"}]
+
+
+def test_retry_waits_with_growing_capped_delay(gateway):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+    gateway["status"] = 500
+
+    gateway["sender"].flush(NOW)  # 1. poskus, naslednji čez 1 s
+    gateway["sender"].flush(later(0.5))  # še čaka
+    gateway["sender"].flush(later(1))  # 2. poskus, naslednji čez 2 s
+    gateway["sender"].flush(later(2))  # še čaka
+    gateway["sender"].flush(later(3))  # 3. poskus
+
+    assert len(gateway["received"]) == 3
+    for _ in range(20):
+        gateway["sender"].flush(gateway["sender"].retry_at)
+    assert gateway["sender"].retry_at - gateway["sender"].last_attempt == timedelta(
+        seconds=MAX_DELAY_SECONDS
+    )
+
+
+def test_success_resets_delay(gateway):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+    gateway["status"] = 500
+    gateway["sender"].flush(NOW)
+    gateway["status"] = 201
+    gateway["sender"].flush(later(1))
+
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "2"})
+    gateway["sender"].flush(later(1.1))  # brez čakanja
+
+    assert [event for _, _, event in gateway["received"]][-1] == {"saleId": "2"}
 
 
 # --- zanka simulatorja -------------------------------------------------------------------
@@ -208,6 +278,7 @@ def test_unknown_machine_or_missing_file(machines_file, tmp_path):
 def test_settings_from_environment_and_command_line(monkeypatch):
     monkeypatch.setenv("SIM_TEMPERATURE", "9.5")
     monkeypatch.setenv("GATEWAY_URL", "http://gateway:8000")
+    monkeypatch.setenv("SIM_QUEUE_FILE", "/queue/events.db")
 
     settings = parse_settings(["--door", "OPEN", "--offline-after", "60", "--offline-for", "400"])
 
@@ -217,6 +288,7 @@ def test_settings_from_environment_and_command_line(monkeypatch):
         "http://gateway:8000",
     )
     assert (settings.offline_after, settings.offline_for) == (60, 400)
+    assert settings.queue_file == Path("/queue/events.db")
 
 
 def test_key_only_with_machine():

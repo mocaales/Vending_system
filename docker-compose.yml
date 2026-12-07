@@ -322,8 +322,11 @@ services:
     environment:
       GATEWAY_URL: http://gateway:8000
       MACHINES_FILE: /data/machines.local.json
+      SIM_QUEUE_FILE: /queue/events.db
     volumes:
       - ./backend/simulator:/data:ro
+      # trajna vrsta neposlanih dogodkov: preživi ponovni zagon simulatorja (#156)
+      - simulator-queue:/queue
     depends_on:
       gateway:
         condition: service_healthy
@@ -356,3 +359,4 @@ volumes:
   inventory-db-data:
   sales-db-data:
   gateway-db-data:
+  simulator-queue:

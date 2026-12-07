@@ -3,9 +3,11 @@
 import argparse
 import json
 import os
+import tempfile
 from pathlib import Path
 
 DEFAULT_MACHINES_FILE = Path(__file__).parents[1] / "machines.local.json"
+DEFAULT_QUEUE_FILE = Path(tempfile.gettempdir()) / "simulator-queue.db"
 
 
 class ConfigError(Exception):
@@ -53,6 +55,12 @@ def parse_settings(argv: list[str] | None = None) -> argparse.Namespace:
         type=float,
         default=float(env("SIM_OFFLINE_FOR", "0")),
         help="izguba povezave: koliko sekund traja (0 = brez)",
+    )
+    parser.add_argument(
+        "--queue-file",
+        type=Path,
+        default=Path(env("SIM_QUEUE_FILE", DEFAULT_QUEUE_FILE)),
+        help="trajna vrsta neposlanih dogodkov (SQLite)",
     )
     settings = parser.parse_args(argv)
     if settings.key and not settings.machine:
