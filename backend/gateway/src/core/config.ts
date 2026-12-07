@@ -30,7 +30,9 @@ export const parseOrigins = (raw: string | undefined): string[] => {
 export const config = {
   port: parseInt(optional("PORT", "8000"), 10),
   nodeEnv: optional("NODE_ENV", "production"),
+  // runtime role (rows only); migrations run as the schema owner (#163)
   databaseUrl: required("DATABASE_URL"),
+  migrationDatabaseUrl: required("MIGRATION_DATABASE_URL"),
   gatewayServiceToken: required("GATEWAY_SERVICE_TOKEN"),
   jwtSecret: required("JWT_SECRET"),
   jwtExpiresInSeconds: parseInt(optional("JWT_TTL_MINUTES", "480"), 10) * 60,

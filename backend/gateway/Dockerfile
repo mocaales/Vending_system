@@ -12,6 +12,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
 COPY migrations/ ./migrations/
+COPY db/ ./db/
 COPY openapi.yaml ./
 
 RUN addgroup -S app && adduser -S app -G app
