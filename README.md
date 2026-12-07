@@ -71,10 +71,14 @@ python backend/smoke_test.py                  # glavni tok od prijave do alarma
 
 Simulator se ne zažene sam: `docker compose --profile sim up -d simulator`.
 
+Lokalno je privzeto HTTP. HTTPS prek TLS proxyja (Caddy, lokalna CA): `docker compose --profile tls up -d --build --wait`, nato `curl -k https://localhost:8443/health/ready`. Brskalnik ob prvem obisku opozori na nezaupanja vreden certifikat; `CORS_ORIGINS` mora vsebovati `https://localhost:5443` (kot v `.env.example`).
+
 | Naslov | Namen |
 |---|---|
 | http://localhost:5173 | Web UI |
 | http://localhost:8080 | API Gateway |
 | http://localhost:8025 | Mailpit |
+| https://localhost:5443 | Web UI prek HTTPS (profil `tls`) |
+| https://localhost:8443 | API Gateway prek HTTPS (profil `tls`) |
 
 Registracije ni; prvega operaterja ustvari gateway iz `BOOTSTRAP_OPERATOR_EMAIL` in `BOOTSTRAP_OPERATOR_PASSWORD`. Tabele ustvarijo migracije vsake komponente ob zagonu (Flyway pri Javi, Alembic pri Pythonu, node-pg-migrate pri gatewayu). Podrobnosti: [docs/01 §10](docs/01-arhitektura.md#10-zagon-v-dockerju).
