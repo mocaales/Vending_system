@@ -206,6 +206,10 @@ components:
           type: number
         available:
           type: boolean
+        serviceUntil:
+          description: Predvideni konec servisa; samo pri avtomatu v SERVICE (če je znan).
+          type: string
+          format: date-time
 
     PublicMachineList:
       type: object
@@ -231,6 +235,67 @@ components:
         productName:
           description: Naziv iz Product; null, če Product ne odgovori.
           type: [string, "null"]
+
+    PublicProduct:
+      type: object
+      required: [productId, name, categoryName]
+      additionalProperties: false
+      properties:
+        productId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        categoryName:
+          type: string
+
+    PublicProductList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PublicProduct"
+        total:
+          type: integer
+
+    PublicProductMachine:
+      type: object
+      required: [machineId, name, address, latitude, longitude]
+      additionalProperties: false
+      properties:
+        machineId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+
+    PublicProductMachines:
+      type: object
+      required: [productId, status, asOf, items]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [OK, UNAVAILABLE]
+        asOf:
+          type: string
+          format: date-time
+        items:
+          description: Aktivni avtomati z izdelkom na zalogi (brez potekle); null pri UNAVAILABLE.
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/PublicProductMachine"
 
     PublicAvailability:
       type: object
@@ -733,6 +798,73 @@ paths:
                 $ref: "#/components/schemas/PublicAvailability"
         "404":
           description: Avtomat ni najden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Preveč zahtev
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/public/products:
+    get:
+      tags: [public]
+      summary: Javno iskanje izdelkov
+      description: Aktivni izdelki (največ 20) za iskanje na zemljevidu, samo javna polja.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Del naziva izdelka.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Najdeni aktivni izdelki
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicProductList"
+        "429":
+          description: Preveč zahtev
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: DEPENDENCY_UNAVAILABLE (Product ne odgovori)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/public/products/{id}/machines:
+    get:
+      tags: [public]
+      summary: Avtomati, kjer je izdelek na voljo
+      description: >-
+        Aktivni avtomati, v katerih je izdelek na zalogi; brez potekle zaloge (B4), avtomatov v
+        SERVICE in umaknjenih. Brez količin, serij in prodaj. Ob nedosegljivem Inventory ali
+        Machine je status UNAVAILABLE in items null.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Avtomati z izdelkom
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicProductMachines"
+        "400":
+          description: id ni UUID
           content:
             application/json:
               schema:
@@ -1325,6 +1457,18 @@ paths:
     get:
       tags: [proxy]
       summary: "→ Inventory Service: GET /v1/inventory/movements"
+      description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
+      x-target: inventory
+      security:
+        - bearerAuth: []
+      responses:
+        default:
+          description: "kot ciljna storitev; 504 UPSTREAM_TIMEOUT"
+
+  /api/v1/inventory/refill-plan:
+    get:
+      tags: [proxy]
+      summary: "→ Inventory Service: GET /v1/inventory/refill-plan"
       description: "Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml."
       x-target: inventory
       security:

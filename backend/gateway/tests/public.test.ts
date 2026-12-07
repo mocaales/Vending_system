@@ -26,8 +26,15 @@ const ACTIVE_MACHINE = {
   latitude: 46.5,
   longitude: 15.6,
   status: "ACTIVE",
+  serviceUntil: null,
 };
-const SERVICE_MACHINE = { ...ACTIVE_MACHINE, id: ID_SERVICE, name: "Avtomat B", status: "SERVICE" };
+const SERVICE_MACHINE = {
+  ...ACTIVE_MACHINE,
+  id: ID_SERVICE,
+  name: "Avtomat B",
+  status: "SERVICE",
+  serviceUntil: "2026-12-20T12:00:00Z",
+};
 const RETIRED_MACHINE = { ...ACTIVE_MACHINE, id: ID_RETIRED, name: "Avtomat C", status: "RETIRED" };
 
 const INVENTORY_ITEMS = [
@@ -110,6 +117,13 @@ describe("GET /api/v1/public/machines", () => {
     const res = await request.get("/api/v1/public/machines");
     const service = res.body.items.find((m: { id: string }) => m.id === ID_SERVICE);
     expect(service.available).toBe(false);
+  });
+
+  it("shows serviceUntil only for a SERVICE machine (#159)", async () => {
+    const res = await request.get("/api/v1/public/machines");
+    const byId = (id: string) => res.body.items.find((m: { id: string }) => m.id === id);
+    expect(byId(ID_SERVICE).serviceUntil).toBe("2026-12-20T12:00:00Z");
+    expect(byId(ID_ACTIVE)).not.toHaveProperty("serviceUntil");
   });
 
   it("does not expose keys, alarms or sales", async () => {

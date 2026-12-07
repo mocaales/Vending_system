@@ -3,8 +3,8 @@ info:
   title: Inventory Service
   description: Zaloga v predalih avtomatov (docs/03 §7). Poti imajo predpono `/v1`,
     gateway jih izpostavi kot `/api/v1/...`. Dovoljeni klicatelji so v `x-callers`.
-    Statične poti (`movements`, `refill`, `expired`, `product/...`) so registrirane
-    pred potmi z `{machine_id}`.
+    Statične poti (`movements`, `refill`, `refill-plan`, `expired`, `product/...`)
+    so registrirane pred potmi z `{machine_id}`.
   version: 1.0.0
 servers:
 - url: /
@@ -189,6 +189,92 @@ paths:
       - BearerAuth: []
       x-callers:
       - OPERATOR
+  /v1/inventory/refill-plan:
+    get:
+      tags:
+      - Stock
+      summary: Get Refill Plan
+      description: 'Predali, ki jih je treba napolniti ali izprazniti: `EMPTY`, `LOW_STOCK`,
+        `EXPIRING_SOON`
+
+        (rok v `expiryWithinDays` dneh) in `EXPIRED`. Predali brez razloga niso v
+        seznamu.'
+      operationId: get_refill_plan_v1_inventory_refill_plan_get
+      security:
+      - ServiceToken: []
+      - OperatorId: []
+      - BearerAuth: []
+      parameters:
+      - name: machineId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Machineid
+      - name: expiryWithinDays
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 30
+          minimum: 0
+          default: 2
+          title: Expirywithindays
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillPlanOut'
+        '400':
+          description: '`BAD_REQUEST`: unreadable JSON, bad parameter or malformed
+            UUID.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '401':
+          description: '`UNAUTHENTICATED`: missing or invalid service token, operator
+            identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator
+            JWT is expired or invalid, including a missing or unknown `role` claim.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: '`CALLER_NOT_ALLOWED`: the caller may not use this operation.
+            `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other
+            than `GET`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: '`VALIDATION_ERROR` with `details`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '500':
+          description: '`INTERNAL_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '503':
+          description: '`DEPENDENCY_UNAVAILABLE`: the database or a dependency does
+            not answer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-callers:
+      - OPERATOR
+      - frontend-api
   /v1/inventory/movements:
     get:
       tags:
@@ -1209,6 +1295,78 @@ components:
       - quantity
       title: RefillIn
       description: Polnitev predala; isti refillId z istim telesom ne podvoji količine.
+    RefillPlanItem:
+      properties:
+        machineId:
+          type: string
+          format: uuid
+          title: Machineid
+        slot:
+          type: string
+          title: Slot
+        productId:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Productid
+        batchCode:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Batchcode
+        expiryDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Expirydate
+        quantity:
+          type: integer
+          title: Quantity
+        lowStockThreshold:
+          type: integer
+          title: Lowstockthreshold
+        reasons:
+          items:
+            $ref: '#/components/schemas/RefillReason'
+          type: array
+          title: Reasons
+      type: object
+      required:
+      - machineId
+      - slot
+      - productId
+      - batchCode
+      - expiryDate
+      - quantity
+      - lowStockThreshold
+      - reasons
+      title: RefillPlanItem
+      description: Predal v planu polnjenja in razlogi, zakaj je v njem.
+    RefillPlanOut:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/RefillPlanItem'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - total
+      title: RefillPlanOut
+    RefillReason:
+      type: string
+      enum:
+      - EMPTY
+      - LOW_STOCK
+      - EXPIRING_SOON
+      - EXPIRED
+      title: RefillReason
     RemovedOut:
       properties:
         slot:

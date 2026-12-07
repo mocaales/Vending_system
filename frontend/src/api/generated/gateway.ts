@@ -653,6 +653,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Javno iskanje izdelkov
+         * @description Aktivni izdelki (največ 20) za iskanje na zemljevidu, samo javna polja.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Del naziva izdelka. */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Najdeni aktivni izdelki */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicProductList"];
+                    };
+                };
+                /** @description Preveč zahtev */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description DEPENDENCY_UNAVAILABLE (Product ne odgovori) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/products/{id}/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Avtomati, kjer je izdelek na voljo
+         * @description Aktivni avtomati, v katerih je izdelek na zalogi; brez potekle zaloge (B4), avtomatov v SERVICE in umaknjenih. Brez količin, serij in prodaj. Ob nedosegljivem Inventory ali Machine je status UNAVAILABLE in items null.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Avtomati z izdelkom */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicProductMachines"];
+                    };
+                };
+                /** @description id ni UUID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Preveč zahtev */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/dashboard": {
         parameters: {
             query?: never;
@@ -1859,6 +1978,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/refill-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * → Inventory Service: GET /v1/inventory/refill-plan
+         * @description Prehodna pot. Telo, parametri in odgovori po backend/inventory-service/openapi.yaml.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description kot ciljna storitev; 504 UPSTREAM_TIMEOUT */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/refill": {
         parameters: {
             query?: never;
@@ -2659,6 +2815,11 @@ export interface components {
             latitude: number;
             longitude: number;
             available: boolean;
+            /**
+             * Format: date-time
+             * @description Predvideni konec servisa; samo pri avtomatu v SERVICE (če je znan).
+             */
+            serviceUntil?: string;
         };
         PublicMachineList: {
             items: components["schemas"]["PublicMachine"][];
@@ -2670,6 +2831,34 @@ export interface components {
             productId: string;
             /** @description Naziv iz Product; null, če Product ne odgovori. */
             productName: string | null;
+        };
+        PublicProduct: {
+            /** Format: uuid */
+            productId: string;
+            name: string;
+            categoryName: string;
+        };
+        PublicProductList: {
+            items: components["schemas"]["PublicProduct"][];
+            total: number;
+        };
+        PublicProductMachine: {
+            /** Format: uuid */
+            machineId: string;
+            name: string;
+            address: string;
+            latitude: number;
+            longitude: number;
+        };
+        PublicProductMachines: {
+            /** Format: uuid */
+            productId: string;
+            /** @enum {string} */
+            status: "OK" | "UNAVAILABLE";
+            /** Format: date-time */
+            asOf: string;
+            /** @description Aktivni avtomati z izdelkom na zalogi (brez potekle); null pri UNAVAILABLE. */
+            items: components["schemas"]["PublicProductMachine"][] | null;
         };
         PublicAvailability: {
             /** Format: uuid */

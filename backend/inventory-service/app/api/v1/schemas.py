@@ -9,6 +9,7 @@ from pydantic.alias_generators import to_camel
 
 from app.core.schemas import StrictModel
 from app.domain.decrease import DecreaseReason, DecreaseResult
+from app.domain.refill_plan import RefillReason
 from app.domain.stock import MovementType
 
 Threshold = Annotated[int, Field(ge=0, le=1000)]
@@ -44,6 +45,17 @@ class SlotOut(BaseModel):
     expiry_date: date | None
     quantity: int
     low_stock_threshold: int
+
+
+class RefillPlanItem(SlotOut):
+    """Predal v planu polnjenja in razlogi, zakaj je v njem."""
+
+    reasons: list[RefillReason]
+
+
+class RefillPlanOut(BaseModel):
+    items: list[RefillPlanItem]
+    total: int
 
 
 class DecreaseIn(StrictModel):

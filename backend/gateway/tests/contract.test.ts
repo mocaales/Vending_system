@@ -77,6 +77,16 @@ describe("gateway openapi vs implementation and services", () => {
       "latitude",
       "longitude",
       "name",
+      "serviceUntil",
+    ]);
+    expect(keys("PublicProduct")).toEqual(["categoryName", "name", "productId"]);
+    expect(keys("PublicProductMachines")).toEqual(["asOf", "items", "productId", "status"]);
+    expect(keys("PublicProductMachine")).toEqual([
+      "address",
+      "latitude",
+      "longitude",
+      "machineId",
+      "name",
     ]);
     expect(keys("PublicAvailability")).toEqual(["asOf", "machineId", "slots", "status"]);
     expect(keys("PublicSlot")).toEqual(["productId", "productName", "slotCode"]);
