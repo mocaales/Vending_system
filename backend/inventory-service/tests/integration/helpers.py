@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from tests.tokens import OPERATOR_ID, bearer, operator_token
 
 GATEWAY = {"X-Service-Token": "gateway-token", "X-Operator-Id": OPERATOR_ID}
-OPERATOR = GATEWAY | bearer(operator_token())  # gateway posreduje tudi JWT operaterja
+OPERATOR = GATEWAY | bearer(operator_token())  # gateway posreduje tudi JWT operaterja (ADMIN)
+VIEWER = GATEWAY | bearer(operator_token(role="VIEWER"))  # operater, ki sme samo brati
 FRONTEND_API = {"X-Service-Token": "gateway-token"}
 MACHINE = {"X-Service-Token": "machine-token"}
 SALES = {"X-Service-Token": "sales-token"}
