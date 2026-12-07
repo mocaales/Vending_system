@@ -30,9 +30,13 @@ COMMON_ERRORS = {
     400: "`BAD_REQUEST`: unreadable JSON, bad parameter or malformed UUID.",
     401: (
         "`UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. "
-        "`TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid."
+        "`TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, "
+        "including a missing or unknown `role` claim."
     ),
-    403: "`CALLER_NOT_ALLOWED`: the caller may not use this operation.",
+    403: (
+        "`CALLER_NOT_ALLOWED`: the caller may not use this operation. "
+        "`ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`."
+    ),
     422: "`VALIDATION_ERROR` with `details`.",
     500: "`INTERNAL_ERROR`.",
     503: "`DEPENDENCY_UNAVAILABLE`: the database or a dependency does not answer.",

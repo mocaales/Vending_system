@@ -436,7 +436,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -445,7 +445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -523,7 +523,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -532,7 +532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -623,7 +623,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -632,7 +632,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -699,7 +699,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -708,7 +708,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -787,7 +787,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -796,7 +796,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -873,7 +873,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -882,7 +882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -963,7 +963,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -972,7 +972,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1056,7 +1056,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1065,7 +1065,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1146,7 +1146,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1155,7 +1155,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1245,7 +1245,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid. */
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1254,7 +1254,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. */
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
             403: {
                 headers: {
                     [name: string]: unknown;
