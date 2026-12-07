@@ -1,7 +1,7 @@
 """Poti /v1/inventory (docs/03 §7).
 
-Statične poti (`product/...`, `refill`, `movements`, `expired`) so registrirane pred potmi z
-`{machine_id}`, sicer bi se npr. "movements" bral kot oznaka avtomata.
+Statične poti (`product/...`, `refill`, `refill-plan`, `movements`, `expired`) so registrirane
+pred potmi z `{machine_id}`, sicer bi se npr. "movements" bral kot oznaka avtomata.
 """
 
 from datetime import datetime
@@ -17,6 +17,8 @@ from app.api.v1.schemas import (
     ExpiredOut,
     MovementOut,
     RefillIn,
+    RefillPlanItem,
+    RefillPlanOut,
     SlotOut,
     SlotSet,
     ThresholdIn,
@@ -27,7 +29,7 @@ from app.core.database import get_session
 from app.core.errors import COMMON_ERRORS, error_docs
 from app.core.schemas import Page, PageParams, page_params
 from app.core.security import Caller, allowed_callers
-from app.domain import decrease, expired, movements, refill, stock
+from app.domain import decrease, expired, movements, refill, refill_plan, stock
 from app.domain.stock import MovementType
 
 router = APIRouter(prefix="/v1/inventory", tags=["Stock"], responses=error_docs(COMMON_ERRORS))
@@ -91,6 +93,26 @@ def refill_slot(
     result, created = refill.refill_slot(session, body.model_dump(), machines, products)
     response.status_code = 201 if created else 200
     return result
+
+
+@router.get(
+    "/refill-plan",
+    dependencies=operator_or_frontend,
+    openapi_extra={"x-callers": ["OPERATOR", "frontend-api"]},
+)
+def get_refill_plan(
+    session: SessionDep,
+    machine_id: Annotated[UUID | None, Query(alias="machineId")] = None,
+    expiry_within_days: Annotated[int, Query(alias="expiryWithinDays", ge=0, le=30)] = 2,
+) -> RefillPlanOut:
+    """Predali, ki jih je treba napolniti ali izprazniti: `EMPTY`, `LOW_STOCK`, `EXPIRING_SOON`
+    (rok v `expiryWithinDays` dneh) in `EXPIRED`. Predali brez razloga niso v seznamu."""
+    plan = refill_plan.refill_plan(session, machine_id, expiry_within_days)
+    items = [
+        RefillPlanItem(**SlotOut.model_validate(stock).model_dump(), reasons=reasons)
+        for stock, reasons in plan
+    ]
+    return RefillPlanOut(items=items, total=len(items))
 
 
 @router.get(

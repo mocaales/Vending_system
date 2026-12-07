@@ -28,6 +28,7 @@ beforeAll(async () => {
   mock.post("/v1/machines", (_req, res) => res.status(201).json({ id: "new" }));
   mock.get("/v1/products", (_req, res) => res.json({ items: [] }));
   mock.get("/v1/sales", (_req, res) => res.json({ items: [] }));
+  mock.get("/v1/inventory/refill-plan", (req, res) => res.json({ items: [], query: req.query }));
 
   mockServer = createServer(mock);
   await new Promise<void>((resolve) => mockServer.listen(0, resolve));
@@ -95,6 +96,16 @@ describe("Proxy routing", () => {
   it("forwards GET /api/v1/sales", async () => {
     const res = await auth(request.get("/api/v1/sales"));
     expect(res.status).toBe(200);
+  });
+});
+
+describe("Inventory refill plan (#160)", () => {
+  it("forwards GET /api/v1/inventory/refill-plan with its query", async () => {
+    const res = await auth(
+      request.get(`/api/v1/inventory/refill-plan?machineId=${ID}&expiryWithinDays=5`),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.query).toEqual({ machineId: ID, expiryWithinDays: "5" });
   });
 });
 

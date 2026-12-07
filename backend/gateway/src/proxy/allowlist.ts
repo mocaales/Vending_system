@@ -52,6 +52,7 @@ export const ALLOWED_ROUTES: AllowedRoute[] = [
   route("DELETE", "/v1/categories/{uuid}", "product"),
   // inventory
   route("GET", "/v1/inventory/movements", "inventory"),
+  route("GET", "/v1/inventory/refill-plan", "inventory"),
   route("POST", "/v1/inventory/refill", "inventory"),
   route("DELETE", "/v1/inventory/expired", "inventory"),
   route("GET", "/v1/inventory/product/{uuid}", "inventory"),

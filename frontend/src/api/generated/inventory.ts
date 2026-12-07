@@ -39,6 +39,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory/refill-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Refill Plan
+         * @description Predali, ki jih je treba napolniti ali izprazniti: `EMPTY`, `LOW_STOCK`, `EXPIRING_SOON`
+         *     (rok v `expiryWithinDays` dneh) in `EXPIRED`. Predali brez razloga niso v seznamu.
+         */
+        get: operations["get_refill_plan_v1_inventory_refill_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inventory/movements": {
         parameters: {
             query?: never;
@@ -334,6 +355,43 @@ export interface components {
             /** Quantity */
             quantity: number;
         };
+        /**
+         * RefillPlanItem
+         * @description Predal v planu polnjenja in razlogi, zakaj je v njem.
+         */
+        RefillPlanItem: {
+            /**
+             * Machineid
+             * Format: uuid
+             */
+            machineId: string;
+            /** Slot */
+            slot: string;
+            /** Productid */
+            productId: string | null;
+            /** Batchcode */
+            batchCode: string | null;
+            /** Expirydate */
+            expiryDate: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Lowstockthreshold */
+            lowStockThreshold: number;
+            /** Reasons */
+            reasons: components["schemas"]["RefillReason"][];
+        };
+        /** RefillPlanOut */
+        RefillPlanOut: {
+            /** Items */
+            items: components["schemas"]["RefillPlanItem"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * RefillReason
+         * @enum {string}
+         */
+        RefillReason: "EMPTY" | "LOW_STOCK" | "EXPIRING_SOON" | "EXPIRED";
         /** RemovedOut */
         RemovedOut: {
             /** Slot */
@@ -560,6 +618,83 @@ export interface operations {
                 };
             };
             /** @description `VALIDATION_ERROR` (also an expired batch or more than 1000 items) or `REFERENCE_NOT_FOUND` (unknown product). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `INTERNAL_ERROR`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `DEPENDENCY_UNAVAILABLE`: the database or a dependency does not answer. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_refill_plan_v1_inventory_refill_plan_get: {
+        parameters: {
+            query?: {
+                machineId?: string | null;
+                expiryWithinDays?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefillPlanOut"];
+                };
+            };
+            /** @description `BAD_REQUEST`: unreadable JSON, bad parameter or malformed UUID. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `UNAUTHENTICATED`: missing or invalid service token, operator identity or bearer token. `TOKEN_EXPIRED`, `TOKEN_INVALID`: the operator JWT is expired or invalid, including a missing or unknown `role` claim. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `CALLER_NOT_ALLOWED`: the caller may not use this operation. `ROLE_FORBIDDEN`: an operator with the `VIEWER` role used a method other than `GET`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `VALIDATION_ERROR` with `details`. */
             422: {
                 headers: {
                     [name: string]: unknown;
