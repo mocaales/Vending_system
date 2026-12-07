@@ -2,7 +2,6 @@
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from app.core.database import get_engine
 from sqlalchemy import text
 
 
@@ -13,10 +12,10 @@ def test_ready_with_database(client):
     assert response.json() == {"status": "UP"}
 
 
-def test_migrations_ran_on_startup(client):
+def test_migrations_ran_on_startup(client, owner_engine):
     latest = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
 
-    with get_engine().connect() as connection:
+    with owner_engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
     assert version == latest

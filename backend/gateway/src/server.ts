@@ -2,8 +2,7 @@ import { config } from "./core/config";
 import { createPool } from "./core/db";
 import { createApp } from "./app";
 import { bootstrapOperator } from "./auth/service";
-import migrate from "node-pg-migrate";
-import path from "path";
+import { runMigrations } from "./core/migrate";
 
 process.on("unhandledRejection", (r) =>
   console.error("[gateway] unhandled rejection:", r instanceof Error ? r.message : r),
@@ -12,13 +11,7 @@ process.on("unhandledRejection", (r) =>
 const start = async (): Promise<void> => {
   const db = createPool(config.databaseUrl);
 
-  await migrate({
-    databaseUrl: config.databaseUrl,
-    migrationsTable: "pgmigrations",
-    dir: path.join(__dirname, "..", "migrations"),
-    direction: "up",
-    log: (msg) => console.log("[migrate]", msg),
-  });
+  await runMigrations(config.migrationDatabaseUrl, config.databaseUrl);
 
   await bootstrapOperator(db);
 

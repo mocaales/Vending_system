@@ -213,7 +213,9 @@ services:
     build: ./backend/product-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      DATABASE_URL: postgresql+psycopg://product:${PRODUCT_DB_PASSWORD:?Nastavi PRODUCT_DB_PASSWORD v .env}@product-db:5432/product
+      # Storitev teče z izvajalno vlogo (samo vrstice), migracije ob zagonu tečejo kot lastnik sheme.
+      DATABASE_URL: postgresql+psycopg://product_app:${PRODUCT_DB_APP_PASSWORD:?Nastavi PRODUCT_DB_APP_PASSWORD v .env}@product-db:5432/product
+      MIGRATION_DATABASE_URL: postgresql+psycopg://product:${PRODUCT_DB_PASSWORD:?Nastavi PRODUCT_DB_PASSWORD v .env}@product-db:5432/product
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       INVENTORY_SERVICE_TOKEN: ${INVENTORY_SERVICE_TOKEN:?Nastavi INVENTORY_SERVICE_TOKEN v .env}
       SALES_SERVICE_TOKEN: ${SALES_SERVICE_TOKEN:?Nastavi SALES_SERVICE_TOKEN v .env}
@@ -238,7 +240,9 @@ services:
     build: ./backend/inventory-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      DATABASE_URL: postgresql+psycopg://inventory:${INVENTORY_DB_PASSWORD:?Nastavi INVENTORY_DB_PASSWORD v .env}@inventory-db:5432/inventory
+      # Storitev teče z izvajalno vlogo (samo vrstice), migracije ob zagonu tečejo kot lastnik sheme.
+      DATABASE_URL: postgresql+psycopg://inventory_app:${INVENTORY_DB_APP_PASSWORD:?Nastavi INVENTORY_DB_APP_PASSWORD v .env}@inventory-db:5432/inventory
+      MIGRATION_DATABASE_URL: postgresql+psycopg://inventory:${INVENTORY_DB_PASSWORD:?Nastavi INVENTORY_DB_PASSWORD v .env}@inventory-db:5432/inventory
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       MACHINE_SERVICE_TOKEN: ${MACHINE_SERVICE_TOKEN:?Nastavi MACHINE_SERVICE_TOKEN v .env}
       SALES_SERVICE_TOKEN: ${SALES_SERVICE_TOKEN:?Nastavi SALES_SERVICE_TOKEN v .env}
@@ -266,7 +270,9 @@ services:
     ports:
       - "127.0.0.1:8080:8000"
     environment:
-      DATABASE_URL: postgresql://gateway:${GATEWAY_DB_PASSWORD:?Nastavi GATEWAY_DB_PASSWORD v .env}@gateway-db:5432/gateway
+      # Gateway teče z izvajalno vlogo (samo vrstice), migracije ob zagonu tečejo kot lastnik sheme.
+      DATABASE_URL: postgresql://gateway_app:${GATEWAY_DB_APP_PASSWORD:?Nastavi GATEWAY_DB_APP_PASSWORD v .env}@gateway-db:5432/gateway
+      MIGRATION_DATABASE_URL: postgresql://gateway:${GATEWAY_DB_PASSWORD:?Nastavi GATEWAY_DB_PASSWORD v .env}@gateway-db:5432/gateway
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
       VIEW_STALE_MAX_SECONDS: ${VIEW_STALE_MAX_SECONDS:-300}

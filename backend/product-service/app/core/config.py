@@ -14,8 +14,13 @@ SERVICE_TOKEN_VARIABLES = {
 
 
 def database_url() -> str:
-    """Povezava do lastne baze, npr. postgresql+psycopg://product:<geslo>@product-db:5432/product."""
+    """Izvajalna vloga (samo vrstice), npr. postgresql+psycopg://product_app:<geslo>@product-db/product."""
     return os.environ["DATABASE_URL"]
+
+
+def migration_database_url() -> str:
+    """Lastnik sheme, samo za migracije ob zagonu, npr. postgresql+psycopg://product:<geslo>@..."""
+    return os.environ["MIGRATION_DATABASE_URL"]
 
 
 def own_service_token() -> str:
