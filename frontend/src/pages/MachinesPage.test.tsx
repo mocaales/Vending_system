@@ -11,6 +11,8 @@ const M1 = {
   latitude: 46.55,
   longitude: 15.64,
   status: "ACTIVE",
+  statusReason: null,
+  serviceUntil: null,
   slots: [{ slotCode: "A1" }],
 };
 const RETIRED = { ...M1, id: "m2", name: "Stari", status: "RETIRED" };
@@ -128,4 +130,47 @@ it("asks for confirmation and reports MACHINE_HAS_STOCK", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Avtomat ima zalogo. Pred umikom izpraznite vse predale.",
   );
+});
+
+it("opens SERVICE dialog with reason and serviceUntil and sends ISO body", async () => {
+  const sent = fakeGateway({
+    "GET /api/v1/machines?limit=200": [200, page([M1])],
+    "PUT /api/v1/machines/m1/status": [
+      200,
+      {
+        ...M1,
+        status: "SERVICE",
+        statusReason: "Napaka hladilnika",
+        serviceUntil: "2099-01-01T10:00:00Z",
+      },
+    ],
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "V servis" }));
+  fireEvent.change(screen.getByLabelText(/Razlog/i), { target: { value: "Napaka hladilnika" } });
+  fireEvent.change(screen.getByLabelText(/Predviden konec/i), {
+    target: { value: "2099-01-01T10:00" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Pošlji v servis" }));
+  await waitFor(() => {
+    const put = sent.find((r) => r.method === "PUT")!;
+    const body = put.body as { status: string; reason?: string; serviceUntil?: string };
+    expect(body.status).toBe("SERVICE");
+    expect(body.reason).toBe("Napaka hladilnika");
+    expect(body.serviceUntil).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  });
+});
+
+it("shows statusReason and serviceUntil for SERVICE machines on the list", async () => {
+  const SERVICE = {
+    ...M1,
+    status: "SERVICE",
+    statusReason: "Prazen rezervoar",
+    serviceUntil: "2099-01-01T10:00:00Z",
+  };
+  fakeGateway({ "GET /api/v1/machines?limit=200": [200, page([SERVICE])] });
+  renderPage();
+  await screen.findByText("Maribor");
+  expect(screen.getByText(/Prazen rezervoar/)).toBeVisible();
+  expect(screen.getByText(/v servisu do/i)).toBeVisible();
 });

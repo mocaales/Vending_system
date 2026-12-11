@@ -4,6 +4,57 @@ import { GatewayError, thresholdsApi, ThresholdsOut } from "../api/client";
 import { getErrorMessage } from "../api/errors";
 import { useAuth } from "../auth/AuthContext";
 
+function EscalationField({
+  enabled,
+  onEnabledChange,
+  initialMinutes,
+  disabled,
+  error,
+}: {
+  enabled: boolean;
+  onEnabledChange: (v: boolean) => void;
+  initialMinutes: number | null;
+  disabled: boolean;
+  error?: string;
+}) {
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <label className="check" style={{ marginBottom: 4 }}>
+        <input
+          type="checkbox"
+          name="escalationEnabled"
+          checked={enabled}
+          onChange={(e) => onEnabledChange(e.target.checked)}
+          disabled={disabled}
+        />
+        Eskaliraj nepotrjene alarme po
+      </label>
+      <input
+        id="escalationMinutes"
+        name="escalationMinutes"
+        type="number"
+        min={5}
+        max={1440}
+        step={1}
+        defaultValue={initialMinutes ?? 30}
+        disabled={!enabled || disabled}
+        aria-invalid={!!error}
+        aria-describedby={error ? "escalationMinutes-error" : "escalation-hint"}
+        style={{ width: 120, marginLeft: 8 }}
+      />{" "}
+      minut
+      <p id="escalation-hint" style={{ color: "var(--text-secondary)", margin: "4px 0 0" }}>
+        Dovoljene vrednosti: 5–1440 min. Brez kljukice eskalacija ni vklopljena.
+      </p>
+      {error && (
+        <p id="escalationMinutes-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function ThresholdsPage() {
   const { canWrite } = useAuth();
   const { id } = useParams<{ id: string }>();
@@ -13,12 +64,16 @@ export default function ThresholdsPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
+  const [escalationEnabled, setEscalationEnabled] = useState(false);
 
   const load = () => {
     if (!id) return;
     thresholdsApi
       .get(id)
-      .then(setThresholds)
+      .then((t) => {
+        setThresholds(t);
+        setEscalationEnabled(t.escalationMinutes !== null);
+      })
       .catch((err) =>
         setError(
           err instanceof GatewayError && err.status === 404
@@ -40,6 +95,16 @@ export default function ThresholdsPage() {
     setSuccess(null);
     setBusy(true);
     setFields({});
+    const escalationRaw = String(fd.get("escalationMinutes") ?? "").trim();
+    const escalationMinutes = escalationEnabled && escalationRaw ? Number(escalationRaw) : null;
+    if (
+      escalationEnabled &&
+      (!Number.isFinite(escalationMinutes!) || escalationMinutes! < 5 || escalationMinutes! > 1440)
+    ) {
+      setFields({ escalationMinutes: "Vrednost mora biti med 5 in 1440 minut." });
+      setBusy(false);
+      return;
+    }
     try {
       await thresholdsApi.put(id!, {
         maxTempC: String(fd.get("maxTempC")),
@@ -47,6 +112,7 @@ export default function ThresholdsPage() {
         consecutiveReadings: parseInt(fd.get("consecutiveReadings") as string),
         doorOpenMaxSeconds: parseInt(fd.get("doorOpenMaxSeconds") as string),
         noDataMaxSeconds: parseInt(fd.get("noDataMaxSeconds") as string),
+        escalationMinutes,
       });
       setSuccess("Pragovi so shranjeni.");
       load();
@@ -57,7 +123,9 @@ export default function ThresholdsPage() {
           errors[detail.field] =
             detail.field === "resetTempC"
               ? "Temperatura ponastavitve mora biti nižja od najvišje temperature."
-              : "Neveljavna vrednost.";
+              : detail.field === "escalationMinutes"
+                ? "Vrednost mora biti med 5 in 1440 minut."
+                : "Neveljavna vrednost.";
         setFields(errors);
       } else
         setError(
@@ -161,6 +229,13 @@ export default function ThresholdsPage() {
               )}
             </div>
           ))}
+          <EscalationField
+            enabled={escalationEnabled}
+            onEnabledChange={setEscalationEnabled}
+            initialMinutes={thresholds.escalationMinutes}
+            disabled={!canWrite}
+            error={fields.escalationMinutes}
+          />
           {canWrite ? (
             <>
               <button type="submit" disabled={busy}>

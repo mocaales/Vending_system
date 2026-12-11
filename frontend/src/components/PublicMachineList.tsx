@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { PublicMachine } from "../api/client";
+import { formatDateTime } from "../format";
 
 interface Props {
   machines: PublicMachine[];
@@ -8,6 +9,13 @@ interface Props {
   // Rendered directly after the selected item (details next to / under the list).
   renderDetail?: (machine: PublicMachine) => ReactNode;
 }
+
+const availabilityText = (m: PublicMachine) =>
+  m.available
+    ? "Razpoložljiv"
+    : m.serviceUntil
+      ? `V servisu do ${formatDateTime(m.serviceUntil)}`
+      : "V servisu";
 
 export default function PublicMachineList({ machines, selectedId, onSelect, renderDetail }: Props) {
   return (
@@ -34,7 +42,7 @@ export default function PublicMachineList({ machines, selectedId, onSelect, rend
               <br />
               {m.address}
               <br />
-              {m.available ? "Razpoložljiv" : "V servisu"}
+              {availabilityText(m)}
             </button>
             {selected && renderDetail?.(m)}
           </li>
