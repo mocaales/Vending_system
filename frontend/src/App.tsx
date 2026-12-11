@@ -18,6 +18,9 @@ import ProductsPage from "./pages/ProductsPage";
 import CategoriesPage from "./pages/CategoriesPage";
 import InventoryPage from "./pages/InventoryPage";
 import MovementsPage from "./pages/MovementsPage";
+import ReportsPage from "./pages/ReportsPage";
+import RefillPlanPage from "./pages/RefillPlanPage";
+import AuditPage from "./pages/AuditPage";
 
 export default function App() {
   return (
@@ -136,6 +139,30 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <MovementsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/porocila"
+            element={
+              <ProtectedRoute>
+                <ReportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/plan-polnjenja"
+            element={
+              <ProtectedRoute>
+                <RefillPlanPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/revizija"
+            element={
+              <ProtectedRoute>
+                <AuditPage />
               </ProtectedRoute>
             }
           />

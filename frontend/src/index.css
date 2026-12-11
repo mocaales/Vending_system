@@ -506,3 +506,28 @@ input[type="radio"] {
     flex: 1 1 auto;
   }
 }
+
+/* ── Tiskalni pogled (predvsem plan polnjenja) ───────── */
+@media print {
+  .no-print,
+  .page-header nav,
+  .page-header button {
+    display: none !important;
+  }
+  .page {
+    padding: 0;
+    max-width: none;
+  }
+  .card {
+    box-shadow: none;
+    border: 1px solid #ccc;
+    page-break-inside: avoid;
+  }
+  a[href]::after {
+    content: "";
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
