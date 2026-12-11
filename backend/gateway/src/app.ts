@@ -4,6 +4,8 @@ import cors from "cors";
 import * as OpenApiValidator from "express-openapi-validator";
 import { Pool } from "pg";
 import { traceIdMiddleware } from "./core/trace";
+import { traceStoreMiddleware } from "./core/traceStore";
+import { httpAccessLog } from "./core/httpLogger";
 import { rejectSuspiciousPath } from "./core/rawPath";
 import { errorHandler } from "./core/errors";
 import { config } from "./core/config";
@@ -16,12 +18,15 @@ import { createOperatorsRouter } from "./operators/router";
 import { createPublicRouter } from "./public/router";
 import { createOperatorRouter } from "./operator/router";
 import { createAuditRouter } from "./audit/router";
+import { createLogsRouter } from "./logs/router";
 import { recordAudit } from "./audit/record";
 
 export const createApp = (db: Pool): express.Application => {
   const app = express();
 
   app.use(traceIdMiddleware);
+  app.use(traceStoreMiddleware);
+  app.use(httpAccessLog);
   app.use(rejectSuspiciousPath);
   app.use(
     cors({
@@ -57,6 +62,7 @@ export const createApp = (db: Pool): express.Application => {
   app.use(createOperatorRouter(db));
   app.use(createOperatorsRouter(db));
   app.use(createAuditRouter(db));
+  app.use(createLogsRouter(db));
   app.use(createDeviceRouter());
   app.use(createProxyRouter(db));
 

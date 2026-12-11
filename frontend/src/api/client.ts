@@ -62,7 +62,12 @@ const request = async <T>(
     }
   }
   const requestToken = auth ? getToken() : null;
-  const headers: Record<string, string> = { "content-type": "application/json" };
+  // Correlation ID generiran na odjemalcu; gateway ga sprejme ali ustvari svojega, nato posreduje naprej.
+  const traceId = crypto.randomUUID();
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "x-trace-id": traceId,
+  };
   if (auth) {
     const token = getToken();
     if (token) headers["authorization"] = `Bearer ${token}`;
@@ -79,12 +84,17 @@ const request = async <T>(
     throw new GatewayError(0, {
       code: "NETWORK_ERROR",
       message: "Network unavailable",
-      traceId: "",
+      traceId,
     });
   }
   if (res.status === 204) return undefined as T;
 
-  const data = await res.json().catch(() => ({ code: "INTERNAL_ERROR", message: res.statusText }));
+  const responseTrace = res.headers.get("X-Trace-Id") ?? traceId;
+  const data = await res.json().catch(() => ({
+    code: "INTERNAL_ERROR",
+    message: res.statusText,
+    traceId: responseTrace,
+  }));
   if (!res.ok) {
     // Auto-logout on expired/revoked token
     if (res.status === 401 && auth && requestToken === getToken()) {
@@ -96,9 +106,11 @@ const request = async <T>(
       forbiddenHandler(data.code);
     }
     const retryAfter = Number(res.headers.get("Retry-After"));
+    // Zagotovimo, da ima vsaka napaka traceId (iz telesa ali glave), za prikaz uporabniku.
+    const body = { ...(data as ApiError), traceId: data.traceId || responseTrace };
     throw new GatewayError(
       res.status,
-      data as ApiError,
+      body,
       Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
     );
   }
@@ -425,6 +437,47 @@ export const refillPlanApi = {
 export const auditApi = {
   list: (p: { operatorId?: string; from?: string; to?: string; limit?: number; offset?: number }) =>
     request<PageOut<AuditEvent>>("GET", `/api/v1/audit${qs(p)}`),
+};
+
+// Dnevniki (log-service za ADMIN). Pogodba sledi #193; strukturo zapisa prepuščamo
+// log-service, zato uporabljamo surov `Record<string, unknown>`. Filtri so propagirani
+// kot query parametri na gateway, ki jih pošlje log-service.
+export interface LogEvent {
+  timestamp: string;
+  level: "DEBUG" | "INFO" | "WARN" | "ERROR";
+  service: string;
+  logger?: string;
+  method?: string | null;
+  url?: string | null;
+  correlationId?: string | null;
+  message: string;
+  // morebitna dodatna polja iz log-service
+  [k: string]: unknown;
+}
+export interface LogImport {
+  imported: number;
+  duplicates: number;
+  remaining: number;
+}
+
+export const logsApi = {
+  importQueue: () => request<LogImport>("POST", "/api/v1/logs"),
+  list: (p: {
+    from: string;
+    to: string;
+    correlationId?: string;
+    service?: string;
+    level?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const { from, to, ...query } = p;
+    return request<{ items: LogEvent[]; total: number; limit: number; offset: number }>(
+      "GET",
+      `/api/v1/logs/${encodeURIComponent(from)}/${encodeURIComponent(to)}${qs(query)}`,
+    );
+  },
+  deleteAll: () => request<void>("DELETE", "/api/v1/logs"),
 };
 
 // Javni iskalnik + najbližji avtomati za izdelek
