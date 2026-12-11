@@ -2,6 +2,7 @@ import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "
 import { Link } from "react-router-dom";
 import { ClosingOut, GatewayError, MachineOut, machinesApi, salesApi } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { formatDateTime, formatMoney, shortId } from "../format";
 import NavBar from "../components/NavBar";
 
@@ -100,6 +101,7 @@ function CreateForm({
 }
 
 export default function ClosingsPage() {
+  const { canWrite } = useAuth();
   const [from, setFrom] = useState(dayOffset(-30));
   const [to, setTo] = useState(dayOffset(0));
   const [machineId, setMachineId] = useState("");
@@ -201,12 +203,14 @@ export default function ClosingsPage() {
       <NavBar title="Dnevni zaključki" />
       <div className="page-header">
         <h2>Seznam zaključkov</h2>
-        <button className="primary" onClick={() => setShowForm(!showForm)}>
-          + Nov zaključek
-        </button>
+        {canWrite && (
+          <button className="primary" onClick={() => setShowForm(!showForm)}>
+            + Nov zaključek
+          </button>
+        )}
       </div>
 
-      {showForm && (
+      {showForm && canWrite && (
         <CreateForm
           machines={machines}
           onCancel={() => setShowForm(false)}
@@ -251,24 +255,26 @@ export default function ClosingsPage() {
         </div>
       </div>
 
-      <section className="danger-zone" aria-labelledby="drafts-delete-title">
-        <h2 id="drafts-delete-title">Brisanje osnutkov</h2>
-        <p>Izbrisani bodo vsi osnutki izbranega dne; potrjeni zaključki ostanejo.</p>
-        <div className="filters">
-          <div className="form-group">
-            <label htmlFor="del-day">Datum osnutkov za brisanje</label>
-            <input
-              id="del-day"
-              type="date"
-              value={dayToDelete}
-              onChange={(e) => setDayToDelete(e.target.value)}
-            />
+      {canWrite && (
+        <section className="danger-zone" aria-labelledby="drafts-delete-title">
+          <h2 id="drafts-delete-title">Brisanje osnutkov</h2>
+          <p>Izbrisani bodo vsi osnutki izbranega dne; potrjeni zaključki ostanejo.</p>
+          <div className="filters">
+            <div className="form-group">
+              <label htmlFor="del-day">Datum osnutkov za brisanje</label>
+              <input
+                id="del-day"
+                type="date"
+                value={dayToDelete}
+                onChange={(e) => setDayToDelete(e.target.value)}
+              />
+            </div>
+            <button className="danger" disabled={busy || !dayToDelete} onClick={removeDay}>
+              Izbriši osnutke dneva
+            </button>
           </div>
-          <button className="danger" disabled={busy || !dayToDelete} onClick={removeDay}>
-            Izbriši osnutke dneva
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
 
       {info && (
         <p role="status" className="alert alert-success">
@@ -300,7 +306,7 @@ export default function ClosingsPage() {
                 <th>Zneski</th>
                 <th>Uskladitve</th>
                 <th>Opomba</th>
-                <th>Dejanja</th>
+                {canWrite && <th>Dejanja</th>}
               </tr>
             </thead>
             <tbody>
@@ -351,39 +357,45 @@ export default function ClosingsPage() {
                       c.note
                     )}
                   </td>
-                  <td>
-                    {c.status === "DRAFT" && (
-                      <div className="flex-row">
-                        {editingId === c.id ? (
-                          <>
-                            <button className="primary" disabled={busy} onClick={() => saveNote(c)}>
-                              Shrani
+                  {canWrite && (
+                    <td>
+                      {c.status === "DRAFT" && (
+                        <div className="flex-row">
+                          {editingId === c.id ? (
+                            <>
+                              <button
+                                className="primary"
+                                disabled={busy}
+                                onClick={() => saveNote(c)}
+                              >
+                                Shrani
+                              </button>
+                              <button onClick={() => setEditingId(null)}>Prekliči</button>
+                            </>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                setEditingId(c.id);
+                                setEditNote(c.note);
+                              }}
+                            >
+                              Uredi opombo
                             </button>
-                            <button onClick={() => setEditingId(null)}>Prekliči</button>
-                          </>
-                        ) : (
+                          )}
                           <button
-                            onClick={() => {
-                              setEditingId(c.id);
-                              setEditNote(c.note);
-                            }}
+                            className="primary"
+                            disabled={busy}
+                            onClick={() => confirmClosing(c)}
                           >
-                            Uredi opombo
+                            Potrdi
                           </button>
-                        )}
-                        <button
-                          className="primary"
-                          disabled={busy}
-                          onClick={() => confirmClosing(c)}
-                        >
-                          Potrdi
-                        </button>
-                        <button className="danger" disabled={busy} onClick={() => remove(c)}>
-                          Izbriši
-                        </button>
-                      </div>
-                    )}
-                  </td>
+                          <button className="danger" disabled={busy} onClick={() => remove(c)}>
+                            Izbriši
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

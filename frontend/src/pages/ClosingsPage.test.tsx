@@ -5,7 +5,12 @@ import { setUnauthorizedHandler } from "../api/client";
 import { fakeGateway, gatewayError, page, Routes } from "../test/fakeGateway";
 
 vi.mock("../auth/AuthContext", () => ({
-  useAuth: () => ({ operator: { name: "A", email: "a@b.c" }, logout: vi.fn() }),
+  useAuth: () => ({
+    operator: { name: "A", email: "a@b.c", role: "ADMIN" },
+    role: "ADMIN",
+    canWrite: true,
+    logout: vi.fn(),
+  }),
 }));
 
 afterEach(() => {

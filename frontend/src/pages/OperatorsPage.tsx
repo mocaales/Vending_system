@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, FormEvent } from "react";
 import { operatorsApi, OperatorOut, GatewayError } from "../api/client";
 import { getErrorMessage } from "../api/errors";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth, OperatorRole } from "../auth/AuthContext";
 import { formatDateTime } from "../format";
 import { Field } from "../components/Field";
 import NavBar from "../components/NavBar";
@@ -11,8 +11,10 @@ type StatusFilter = "" | "ACTIVE" | "DEACTIVATED";
 const errorText = (err: unknown) =>
   err instanceof GatewayError ? getErrorMessage(err.body.code) : "Napaka.";
 
+const roleLabel = (role: string) => (role === "ADMIN" ? "Skrbnik" : "Pregledovalec");
+
 export default function OperatorsPage() {
-  const { operator: self } = useAuth();
+  const { operator: self, canWrite } = useAuth();
   const [operators, setOperators] = useState<OperatorOut[]>([]);
   const [filter, setFilter] = useState<StatusFilter>("");
   const [loading, setLoading] = useState(true);
@@ -53,11 +55,13 @@ export default function OperatorsPage() {
   return (
     <div className="page">
       <NavBar title="Operaterji" />
-      <div className="actions" style={{ marginBottom: 16 }}>
-        <button className="primary" onClick={() => setShowForm(!showForm)}>
-          + Dodaj operaterja
-        </button>
-      </div>
+      {canWrite && (
+        <div className="actions" style={{ marginBottom: 16 }}>
+          <button className="primary" onClick={() => setShowForm(!showForm)}>
+            + Dodaj operaterja
+          </button>
+        </div>
+      )}
 
       {showForm && (
         <CreateOperatorForm
@@ -128,8 +132,9 @@ export default function OperatorsPage() {
               <tr>
                 <th>E-naslov</th>
                 <th>Ime</th>
+                <th>Vloga</th>
                 <th>Stanje</th>
-                <th>Dejanja</th>
+                {canWrite && <th>Dejanja</th>}
               </tr>
             </thead>
             <tbody>
@@ -139,6 +144,13 @@ export default function OperatorsPage() {
                   <td>{op.name}</td>
                   <td>
                     <span
+                      className={`badge ${op.role === "ADMIN" ? "badge-active" : "badge-stale"}`}
+                    >
+                      {roleLabel(op.role)}
+                    </span>
+                  </td>
+                  <td>
+                    <span
                       className={`badge ${op.status === "ACTIVE" ? "badge-active" : "badge-inactive"}`}
                     >
                       {op.status === "ACTIVE"
@@ -146,32 +158,34 @@ export default function OperatorsPage() {
                         : `Deaktiviran${op.deactivatedAt ? ` (od ${formatDateTime(op.deactivatedAt)})` : ""}`}
                     </span>
                   </td>
-                  <td>
-                    <div className="actions">
-                      <button
-                        aria-label={`Uredi ${op.email}`}
-                        onClick={() => {
-                          setNotice(null);
-                          setEditTarget(op);
-                        }}
-                      >
-                        Uredi
-                      </button>
-                      {op.id !== self?.id && op.status === "ACTIVE" && (
-                        <>
-                          <button onClick={() => setResetTarget(op.id)}>Ponastavi geslo</button>
-                          <button className="danger" onClick={() => handleDeactivate(op.id)}>
-                            Deaktiviraj
-                          </button>
-                        </>
-                      )}
-                      {op.id === self?.id && (
-                        <span style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>
-                          Jaz
-                        </span>
-                      )}
-                    </div>
-                  </td>
+                  {canWrite && (
+                    <td>
+                      <div className="actions">
+                        <button
+                          aria-label={`Uredi ${op.email}`}
+                          onClick={() => {
+                            setNotice(null);
+                            setEditTarget(op);
+                          }}
+                        >
+                          Uredi
+                        </button>
+                        {op.id !== self?.id && op.status === "ACTIVE" && (
+                          <>
+                            <button onClick={() => setResetTarget(op.id)}>Ponastavi geslo</button>
+                            <button className="danger" onClick={() => handleDeactivate(op.id)}>
+                              Deaktiviraj
+                            </button>
+                          </>
+                        )}
+                        {op.id === self?.id && (
+                          <span style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>
+                            Jaz
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -205,6 +219,7 @@ function EditOperatorForm({
       await operatorsApi.update(operator.id, {
         email: String(fd.get("email")),
         name: String(fd.get("name")),
+        role: String(fd.get("role")) as OperatorRole,
       });
       onSaved();
     } catch (err) {
@@ -251,6 +266,14 @@ function EditOperatorForm({
             />
             {fieldErrors.name && <small>{fieldErrors.name}</small>}
           </div>
+          <div className="form-group" style={{ margin: 0 }}>
+            <label htmlFor={`role-${operator.id}`}>Vloga</label>
+            <select id={`role-${operator.id}`} name="role" defaultValue={operator.role} required>
+              <option value="ADMIN">Skrbnik (ADMIN)</option>
+              <option value="VIEWER">Pregledovalec (VIEWER)</option>
+            </select>
+            {fieldErrors.role && <small>{fieldErrors.role}</small>}
+          </div>
         </div>
         <div className="flex-row" style={{ marginTop: 16 }}>
           <button type="submit" className="primary" disabled={busy}>
@@ -276,6 +299,7 @@ function CreateOperatorForm({ onCreated }: { onCreated: () => void }) {
         email: fd.get("email") as string,
         name: fd.get("name") as string,
         password: fd.get("password") as string,
+        role: fd.get("role") as OperatorRole,
       });
       onCreated();
     } catch (err) {
@@ -304,6 +328,13 @@ function CreateOperatorForm({ onCreated }: { onCreated: () => void }) {
               />
             </div>
           ))}
+          <div className="form-group" style={{ margin: 0 }}>
+            <label htmlFor="new-role">Vloga</label>
+            <select id="new-role" name="role" defaultValue="VIEWER" required>
+              <option value="ADMIN">Skrbnik (ADMIN)</option>
+              <option value="VIEWER">Pregledovalec (VIEWER)</option>
+            </select>
+          </div>
         </div>
         <div className="flex-row" style={{ marginTop: 16 }}>
           <button type="submit" className="primary">

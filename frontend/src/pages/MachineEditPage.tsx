@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { GatewayError, machinesApi, MachineOut } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import MachineForm from "../components/MachineForm";
 
 export default function MachineEditPage() {
+  const { canWrite } = useAuth();
   const { id = "" } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [machine, setMachine] = useState<MachineOut | null>(null);
@@ -32,6 +34,7 @@ export default function MachineEditPage() {
   }, [id]);
 
   const isRetired = retired || machine?.status === "RETIRED";
+  const readOnly = isRetired || !canWrite;
 
   return (
     <div className="page">
@@ -51,11 +54,16 @@ export default function MachineEditPage() {
           Umaknjenega avtomata ni mogoče urejati.
         </p>
       )}
+      {!canWrite && !isRetired && (
+        <p role="status" className="alert alert-info">
+          Za urejanje avtomatov potrebujete vlogo skrbnika (ADMIN).
+        </p>
+      )}
       {machine && (
         <MachineForm
           mode="edit"
           initial={machine}
-          disabled={isRetired}
+          disabled={readOnly}
           onCancel={() => navigate("/machines")}
           onSubmit={async (data) => {
             try {

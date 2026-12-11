@@ -11,6 +11,7 @@ import {
   SlotOut,
 } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { Field } from "../components/Field";
 import { expiryLabel } from "../expiry";
 
@@ -25,6 +26,7 @@ interface Action {
 }
 
 export default function InventoryPage() {
+  const { canWrite } = useAuth();
   const [machines, setMachines] = useState<MachineWithSlots[]>([]);
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [machineId, setMachineId] = useState("");
@@ -124,7 +126,7 @@ export default function InventoryPage() {
             </option>
           ))}
         </select>
-        {machine && (
+        {machine && canWrite && (
           <button className="danger" onClick={handleExpired}>
             Odpiši potekle
           </button>
@@ -182,7 +184,7 @@ export default function InventoryPage() {
                 <th>Rok uporabe</th>
                 <th>Količina</th>
                 <th>Prag</th>
-                <th>Dejanja</th>
+                {canWrite && <th>Dejanja</th>}
               </tr>
             </thead>
             <tbody>
@@ -197,43 +199,50 @@ export default function InventoryPage() {
                     <td>{slot?.batchCode}</td>
                     <td>
                       {slot?.expiryDate}{" "}
-                      {label?.expired && (
-                        <button
-                          type="button"
-                          className="badge badge-expired"
-                          onClick={() => handleEmpty(slotCode)}
-                        >
-                          poteklo – izprazni
-                        </button>
-                      )}
+                      {label?.expired &&
+                        (canWrite ? (
+                          <button
+                            type="button"
+                            className="badge badge-expired"
+                            onClick={() => handleEmpty(slotCode)}
+                          >
+                            poteklo – izprazni
+                          </button>
+                        ) : (
+                          <span className="badge badge-expired">poteklo</span>
+                        ))}
                       {label && !label.expired && (
                         <span className="badge badge-expiring">{label.text}</span>
                       )}
                     </td>
                     <td>{slot?.quantity ?? 0}</td>
                     <td>{slot?.lowStockThreshold}</td>
-                    <td>
-                      <div className="flex-row">
-                        <button onClick={() => setAction({ slot: slotCode, kind: "set" })}>
-                          Nastavi
-                        </button>
-                        {filled && (
-                          <button onClick={() => setAction({ slot: slotCode, kind: "refill" })}>
-                            Napolni
+                    {canWrite && (
+                      <td>
+                        <div className="flex-row">
+                          <button onClick={() => setAction({ slot: slotCode, kind: "set" })}>
+                            Nastavi
                           </button>
-                        )}
-                        {slot && (
-                          <button onClick={() => setAction({ slot: slotCode, kind: "threshold" })}>
-                            Prag
-                          </button>
-                        )}
-                        {filled && (
-                          <button className="danger" onClick={() => handleEmpty(slotCode)}>
-                            Izprazni
-                          </button>
-                        )}
-                      </div>
-                    </td>
+                          {filled && (
+                            <button onClick={() => setAction({ slot: slotCode, kind: "refill" })}>
+                              Napolni
+                            </button>
+                          )}
+                          {slot && (
+                            <button
+                              onClick={() => setAction({ slot: slotCode, kind: "threshold" })}
+                            >
+                              Prag
+                            </button>
+                          )}
+                          {filled && (
+                            <button className="danger" onClick={() => handleEmpty(slotCode)}>
+                              Izprazni
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

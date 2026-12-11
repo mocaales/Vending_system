@@ -4,7 +4,12 @@ import DashboardPage from "./DashboardPage";
 import { fakeGateway, page } from "../test/fakeGateway";
 
 vi.mock("../auth/AuthContext", () => ({
-  useAuth: () => ({ operator: { name: "A", email: "a@b.c" }, logout: vi.fn() }),
+  useAuth: () => ({
+    operator: { name: "A", email: "a@b.c", role: "ADMIN" },
+    role: "ADMIN",
+    canWrite: true,
+    logout: vi.fn(),
+  }),
 }));
 
 const ok = <T,>(data: T) => ({ status: "OK", asOf: "2026-11-30T10:00:00Z", data });

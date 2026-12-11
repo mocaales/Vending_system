@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { machinesApi, GatewayError, MachineOut } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import KeyRevealDialog from "../components/KeyRevealDialog";
 import { machineStatusLabel } from "../format";
 import MachineForm from "../components/MachineForm";
@@ -16,6 +17,7 @@ const errorText = (err: unknown) =>
   err instanceof GatewayError ? getErrorMessage(err.body.code) : "Napaka.";
 
 export default function MachinesPage() {
+  const { canWrite } = useAuth();
   const location = useLocation();
   const saved = (location.state as { saved?: boolean } | null)?.saved;
   const [machines, setMachines] = useState<MachineOut[]>([]);
@@ -69,9 +71,11 @@ export default function MachinesPage() {
         <h1>Avtomati</h1>
         <nav className="nav">
           <Link to="/">← Nadzorna plošča</Link>
-          <button className="primary" onClick={() => setShowForm(!showForm)}>
-            + Dodaj avtomat
-          </button>
+          {canWrite && (
+            <button className="primary" onClick={() => setShowForm(!showForm)}>
+              + Dodaj avtomat
+            </button>
+          )}
         </nav>
       </div>
 
@@ -151,15 +155,15 @@ export default function MachinesPage() {
                   </td>
                   <td>
                     <div className="actions">
-                      {m.status === "ACTIVE" && (
+                      {canWrite && m.status === "ACTIVE" && (
                         <button onClick={() => handleStatus(m.id, "SERVICE")}>V servis</button>
                       )}
-                      {m.status === "SERVICE" && (
+                      {canWrite && m.status === "SERVICE" && (
                         <button className="primary" onClick={() => handleStatus(m.id, "ACTIVE")}>
                           Aktiviraj
                         </button>
                       )}
-                      {m.status !== "RETIRED" && (
+                      {canWrite && m.status !== "RETIRED" && (
                         <>
                           <Link to={`/machines/${m.id}/edit`}>Uredi</Link>
                           <button className="danger" onClick={() => handleRetire(m.id)}>

@@ -2,8 +2,10 @@ import { useEffect, useState, FormEvent } from "react";
 import { useParams, Link } from "react-router-dom";
 import { GatewayError, thresholdsApi, ThresholdsOut } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 
 export default function ThresholdsPage() {
+  const { canWrite } = useAuth();
   const { id } = useParams<{ id: string }>();
   const [thresholds, setThresholds] = useState<ThresholdsOut | null>(null);
   const [loading, setLoading] = useState(true);
@@ -147,6 +149,7 @@ export default function ThresholdsPage() {
                 }
                 defaultValue={f.value}
                 required
+                readOnly={!canWrite}
                 style={{ width: 120 }}
                 aria-invalid={!!fields[f.name]}
                 aria-describedby={fields[f.name] ? `${f.name}-error` : undefined}
@@ -158,17 +161,25 @@ export default function ThresholdsPage() {
               )}
             </div>
           ))}
-          <button type="submit" disabled={busy}>
-            Shrani
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleReset}
-            style={{ marginLeft: 8, color: "red" }}
-          >
-            Ponastavi
-          </button>
+          {canWrite ? (
+            <>
+              <button type="submit" disabled={busy}>
+                Shrani
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleReset}
+                style={{ marginLeft: 8, color: "red" }}
+              >
+                Ponastavi
+              </button>
+            </>
+          ) : (
+            <p style={{ color: "var(--text-secondary)" }}>
+              Za urejanje pragov potrebujete vlogo skrbnika (ADMIN).
+            </p>
+          )}
         </form>
       )}
     </div>
