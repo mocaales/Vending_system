@@ -263,8 +263,10 @@ export const machinesApi = {
   update: (id: string, data: MachineUpdate) =>
     request<MachineOut>("PUT", `/api/v1/machines/${encodeURIComponent(id)}`, data),
   retire: (id: string) => request<void>("DELETE", `/api/v1/machines/${id}`),
-  setStatus: (id: string, status: "ACTIVE" | "SERVICE") =>
-    request<MachineOut>("PUT", `/api/v1/machines/${id}/status`, { status }),
+  setStatus: (
+    id: string,
+    body: { status: "ACTIVE" | "SERVICE"; reason?: string; serviceUntil?: string },
+  ) => request<MachineOut>("PUT", `/api/v1/machines/${id}/status`, body),
   listKeys: (id: string) => request<{ items: KeyOut[] }>("GET", `/api/v1/machines/${id}/keys`),
   createKey: (id: string, label?: string) =>
     request<KeyCreated>("POST", `/api/v1/machines/${id}/keys`, label ? { label } : {}),

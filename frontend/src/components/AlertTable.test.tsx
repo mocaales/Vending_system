@@ -74,6 +74,14 @@ describe("AlertTable", () => {
     expect(screen.getByRole("button", { name: "Razreši" })).toBeVisible();
     expect(screen.getByText("Predolgo odprta vrata")).toBeVisible();
   });
+  it("shows 'eskalirano' badge when escalatedAt is set", () => {
+    show([alert({ escalatedAt: "2026-11-30T11:00:00Z" })]);
+    expect(screen.getByText("eskalirano")).toBeVisible();
+  });
+  it("omits the eskalirano badge when escalatedAt is null", () => {
+    show([alert()]);
+    expect(screen.queryByText("eskalirano")).toBeNull();
+  });
   it("Potrdi sends PUT acknowledgement without a body and reloads", async () => {
     const sent = fakeGateway({ "PUT /api/v1/alerts/a1/acknowledgement": [200, alert()] });
     const onChanged = show([alert()]);

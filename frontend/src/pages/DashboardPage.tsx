@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { operatorViewsApi, DashboardOut } from "../api/client";
+import { useOperatorEvents } from "../api/events";
 import { useProductNames } from "../api/useProductNames";
 import AlertTable from "../components/AlertTable";
 import NavBar from "../components/NavBar";
 import SectionCard from "../components/SectionCard";
 import { formatMoney } from "../format";
 
+// Rezerva: ko SSE ne deluje, nadzorna plošča še vedno dobi nove podatke.
 const REFRESH_MS = 30_000;
 const muted = { color: "var(--text-secondary)" } as const;
 
@@ -32,6 +35,20 @@ export default function DashboardPage() {
       });
   }, []);
 
+  const { connected, degraded } = useOperatorEvents(
+    useCallback(
+      (ev) => {
+        if (ev.kind === "alert" && ev.data.status === "ACTIVE" && !ev.data.acknowledged) {
+          toast.message("Nov alarm na avtomatu.", { id: `alert-${ev.data.alertId}` });
+          load();
+        } else if (ev.kind === "alert" || ev.kind === "sale") {
+          load();
+        }
+      },
+      [load],
+    ),
+  );
+
   useEffect(() => {
     load();
     const timer = setInterval(load, REFRESH_MS);
@@ -46,8 +63,21 @@ export default function DashboardPage() {
   return (
     <div className="page">
       <NavBar title="Nadzorna plošča" />
-      <div className="flex-row" style={{ marginBottom: 16 }}>
+      <div className="flex-row" style={{ marginBottom: 16, alignItems: "center", gap: 12 }}>
         <button onClick={load}>Osveži</button>
+        <span
+          role="status"
+          aria-live="polite"
+          className={`badge ${connected ? "badge-active" : "badge-inactive"}`}
+          aria-label={connected ? "Povezava v živo" : "Brez povezave v živo"}
+        >
+          {connected ? "V živo" : "Brez povezave"}
+        </span>
+        {degraded.size > 0 && (
+          <span className="badge badge-stale" aria-live="polite">
+            Omejeni podatki: {[...degraded].join(", ")}
+          </span>
+        )}
       </div>
 
       {loading && <p style={muted}>Nalagam …</p>}

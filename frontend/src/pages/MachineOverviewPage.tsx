@@ -75,6 +75,13 @@ export default function MachineOverviewPage() {
                 <h3>{m.name}</h3>
                 <p>{m.address}</p>
                 <p>Stanje: {machineStatusLabel(m.status)}</p>
+                {m.status === "SERVICE" && (m.serviceUntil || m.statusReason) && (
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    {m.serviceUntil && <>v servisu do {formatDateTime(m.serviceUntil)}</>}
+                    {m.serviceUntil && m.statusReason && " – "}
+                    {m.statusReason}
+                  </p>
+                )}
                 <p>Predali: {m.slots.map((s) => s.slotCode).join(", ")}</p>
               </div>
             )}

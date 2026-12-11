@@ -1,11 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { machinesApi, GatewayError, MachineOut } from "../api/client";
 import { getErrorMessage } from "../api/errors";
 import { useAuth } from "../auth/AuthContext";
 import KeyRevealDialog from "../components/KeyRevealDialog";
-import { machineStatusLabel } from "../format";
+import { formatDateTime, machineStatusLabel } from "../format";
 import MachineForm from "../components/MachineForm";
+
+const localIso = (date: Date) => {
+  const z = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${z(date.getMonth() + 1)}-${z(date.getDate())}T${z(date.getHours())}:${z(date.getMinutes())}`;
+};
 
 const StatusBadge = ({ status }: { status: string }) => {
   const cls =
@@ -27,6 +32,8 @@ export default function MachinesPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
+  const [serviceTarget, setServiceTarget] = useState<MachineOut | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const seq = useRef(0);
 
   const load = useCallback(() => {
@@ -55,13 +62,42 @@ export default function MachinesPage() {
     }
   };
 
-  const handleStatus = async (id: string, status: "ACTIVE" | "SERVICE") => {
+  const handleActivate = async (id: string) => {
     setActionError(null);
     try {
-      await machinesApi.setStatus(id, status);
+      await machinesApi.setStatus(id, { status: "ACTIVE" });
       load();
     } catch (err) {
       setActionError(errorText(err));
+    }
+  };
+
+  const handleServiceSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!serviceTarget) return;
+    const fd = new FormData(e.currentTarget);
+    const reason = String(fd.get("reason") ?? "").trim();
+    const until = String(fd.get("serviceUntil") ?? "").trim();
+    setFieldErrors({});
+    setActionError(null);
+    if (until && new Date(until).getTime() <= Date.now()) {
+      setFieldErrors({ serviceUntil: "Konec servisa mora biti v prihodnosti." });
+      return;
+    }
+    try {
+      await machinesApi.setStatus(serviceTarget.id, {
+        status: "SERVICE",
+        ...(reason ? { reason } : {}),
+        ...(until ? { serviceUntil: new Date(until).toISOString() } : {}),
+      });
+      setServiceTarget(null);
+      load();
+    } catch (err) {
+      if (err instanceof GatewayError && err.status === 422 && err.body.details?.length) {
+        setFieldErrors(Object.fromEntries(err.body.details.map((d) => [d.field, d.issue])));
+      } else {
+        setActionError(errorText(err));
+      }
     }
   };
 
@@ -104,6 +140,50 @@ export default function MachinesPage() {
             load();
           }}
         />
+      )}
+      {serviceTarget && (
+        <form
+          onSubmit={handleServiceSubmit}
+          className="card"
+          style={{ marginBottom: 16 }}
+          aria-label="Prehod v servis"
+        >
+          <h2 style={{ marginBottom: 12 }}>Prehod v servis: {serviceTarget.name}</h2>
+          <div className="form-group">
+            <label htmlFor="svc-reason">Razlog (neobvezno, do 200 znakov)</label>
+            <input
+              id="svc-reason"
+              name="reason"
+              maxLength={200}
+              aria-invalid={!!fieldErrors.reason}
+            />
+            {fieldErrors.reason && <small>{fieldErrors.reason}</small>}
+          </div>
+          <div className="form-group">
+            <label htmlFor="svc-until">Predviden konec servisa (neobvezno)</label>
+            <input
+              id="svc-until"
+              name="serviceUntil"
+              type="datetime-local"
+              min={localIso(new Date(Date.now() + 60_000))}
+              aria-invalid={!!fieldErrors.serviceUntil}
+              aria-describedby={fieldErrors.serviceUntil ? "svc-until-error" : undefined}
+            />
+            {fieldErrors.serviceUntil && (
+              <small id="svc-until-error" role="alert">
+                {fieldErrors.serviceUntil}
+              </small>
+            )}
+          </div>
+          <div className="flex-row">
+            <button type="submit" className="primary">
+              Pošlji v servis
+            </button>
+            <button type="button" className="ghost" onClick={() => setServiceTarget(null)}>
+              Prekliči
+            </button>
+          </div>
+        </form>
       )}
 
       <div className="form-group" style={{ maxWidth: 300 }}>
@@ -152,14 +232,21 @@ export default function MachinesPage() {
                   <td style={{ color: "var(--text-secondary)" }}>{m.address}</td>
                   <td>
                     <StatusBadge status={m.status} />
+                    {m.status === "SERVICE" && (m.serviceUntil || m.statusReason) && (
+                      <div style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>
+                        {m.serviceUntil && <>v servisu do {formatDateTime(m.serviceUntil)}</>}
+                        {m.serviceUntil && m.statusReason && " – "}
+                        {m.statusReason}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <div className="actions">
                       {canWrite && m.status === "ACTIVE" && (
-                        <button onClick={() => handleStatus(m.id, "SERVICE")}>V servis</button>
+                        <button onClick={() => setServiceTarget(m)}>V servis</button>
                       )}
                       {canWrite && m.status === "SERVICE" && (
-                        <button className="primary" onClick={() => handleStatus(m.id, "ACTIVE")}>
+                        <button className="primary" onClick={() => handleActivate(m.id)}>
                           Aktiviraj
                         </button>
                       )}

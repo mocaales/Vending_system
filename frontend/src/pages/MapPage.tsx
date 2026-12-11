@@ -8,8 +8,16 @@ import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import { publicApi, PublicMachine, GatewayError } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { formatDateTime } from "../format";
 import AvailabilityPanel from "../components/AvailabilityPanel";
 import PublicMachineList from "../components/PublicMachineList";
+
+const availabilityText = (m: PublicMachine) =>
+  m.available
+    ? "Razpoložljiv"
+    : m.serviceUntil
+      ? `V servisu do ${formatDateTime(m.serviceUntil)}`
+      : "V servisu";
 
 const iconOptions = { iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow };
 const availableIcon = new L.Icon({
@@ -98,7 +106,7 @@ export default function MapPage() {
                     <br />
                     {m.address}
                     <br />
-                    {m.available ? "Razpoložljiv" : "V servisu"}
+                    {availabilityText(m)}
                   </Popup>
                 </Marker>
               ))}

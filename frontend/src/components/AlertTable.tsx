@@ -141,7 +141,20 @@ export default function AlertTable({ alerts, machineNames, onChanged }: Props) {
                         {machineNames?.[a.machineId] ?? shortId(a.machineId)}
                       </Link>
                     </td>
-                    <td>{TYPES[a.type]}</td>
+                    <td>
+                      {TYPES[a.type]}
+                      {a.escalatedAt && (
+                        <>
+                          {" "}
+                          <span
+                            className="badge badge-stale"
+                            title={`Eskalirano ${formatDateTime(a.escalatedAt)}`}
+                          >
+                            eskalirano
+                          </span>
+                        </>
+                      )}
+                    </td>
                     <td>{state(a)}</td>
                     <td>{formatDateTime(a.openedAt)}</td>
                     <td>{a.acknowledgedAt ? formatDateTime(a.acknowledgedAt) : "Ne"}</td>

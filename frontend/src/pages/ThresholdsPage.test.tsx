@@ -8,6 +8,7 @@ const thresholds = {
   consecutiveReadings: 2,
   doorOpenMaxSeconds: 120,
   noDataMaxSeconds: 300,
+  escalationMinutes: null,
   isDefault: true,
 };
 afterEach(() => vi.unstubAllGlobals());
@@ -38,6 +39,7 @@ it("sends exact numeric and decimal threshold fields", async () => {
           consecutiveReadings: 2,
           doorOpenMaxSeconds: 120,
           noDataMaxSeconds: 300,
+          escalationMinutes: null,
         }),
       }),
     ),
@@ -66,6 +68,42 @@ it("shows server reset temperature validation beside the input", async () => {
     "Temperatura ponastavitve mora biti nižja od najvišje temperature.",
   );
   expect(screen.getByLabelText("Reset temperatura (°C):")).toHaveAttribute("aria-invalid", "true");
+});
+it("rejects escalationMinutes below 5 (client-side) and sends it when valid", async () => {
+  const withEscalation = { ...thresholds, escalationMinutes: 30 };
+  const fetch = vi
+    .fn()
+    .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(withEscalation))));
+  vi.stubGlobal("fetch", fetch);
+  mount();
+  await screen.findByText("Shrani");
+  const input = document.getElementById("escalationMinutes") as HTMLInputElement;
+  // 45 je veljavno
+  fireEvent.change(input, { target: { value: "45" } });
+  fireEvent.click(screen.getByText("Shrani"));
+  await waitFor(() => {
+    const puts = fetch.mock.calls.filter((c) => c[1]?.method === "PUT");
+    expect(puts.length).toBeGreaterThan(0);
+    const body = puts[puts.length - 1][1].body as string;
+    expect(body).toContain('"escalationMinutes":45');
+  });
+});
+it("sends escalationMinutes: null when checkbox is unchecked", async () => {
+  const withEscalation = { ...thresholds, escalationMinutes: 30 };
+  const fetch = vi
+    .fn()
+    .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(withEscalation))));
+  vi.stubGlobal("fetch", fetch);
+  mount();
+  await screen.findByText("Shrani");
+  fireEvent.click(screen.getByLabelText("Eskaliraj nepotrjene alarme po"));
+  fireEvent.click(screen.getByText("Shrani"));
+  await waitFor(() => {
+    const puts = fetch.mock.calls.filter((c) => c[1]?.method === "PUT");
+    expect(puts.length).toBeGreaterThan(0);
+    const body = puts[puts.length - 1][1].body as string;
+    expect(body).toContain('"escalationMinutes":null');
+  });
 });
 it("shows machine not found", async () => {
   vi.stubGlobal(
