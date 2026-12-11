@@ -348,6 +348,15 @@ export const thresholdsApi = {
 export type ReconciliationState = Sales["schemas"]["ReconciliationState"];
 export type SaleOut = Sales["schemas"]["SaleOut"];
 export type ClosingOut = Sales["schemas"]["ClosingOut"];
+export type DailyStatsOut = Sales["schemas"]["DailyStatsOut"];
+export type DayTotals = Sales["schemas"]["DayTotals"];
+export type DayProduct = Sales["schemas"]["DayProduct"];
+export type RefillPlanOut = Inventory["schemas"]["RefillPlanOut"];
+export type RefillPlanItem = Inventory["schemas"]["RefillPlanItem"];
+export type RefillReason = Inventory["schemas"]["RefillReason"];
+export type AuditEvent = Gw["schemas"]["AuditEvent"];
+export type PublicProduct = Gw["schemas"]["PublicProduct"];
+export type PublicProductMachines = Gw["schemas"]["PublicProductMachines"];
 
 const qs = (p: Record<string, string | number | undefined>) => {
   const s = new URLSearchParams(
@@ -383,4 +392,55 @@ export const salesApi = {
     request<void>("DELETE", `/api/v1/sales/closings/${encodeURIComponent(id)}`),
   deleteDraftsOfDay: (date: string) =>
     request<{ deleted: number }>("DELETE", `/api/v1/sales/closings${qs({ date })}`),
+  dailyStats: (p: { from: string; to: string; machineId?: string }) =>
+    request<DailyStatsOut>("GET", `/api/v1/sales/stats/daily${qs(p)}`),
+};
+
+// Prenos CSV; preko fetch s žetonom (ne navigacija, ker potrebujemo Authorization).
+export const exportSalesCsv = async (p: { from: string; to: string; machineId?: string }) => {
+  const token = sessionStorage.getItem("accessToken");
+  const res = await fetch(`${apiUrl()}/api/v1/sales/export${qs(p)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    const body = await res
+      .json()
+      .catch(() => ({ code: "INTERNAL_ERROR", message: res.statusText }));
+    throw new GatewayError(res.status, body as ApiError);
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const match = /filename="?([^";]+)"?/.exec(disposition);
+  const filename = match?.[1] ?? `prodaja_${p.from}_${p.to}.csv`;
+  return { blob, filename };
+};
+
+// Plan polnjenja (frontend-api @ gateway)
+export const refillPlanApi = {
+  get: (p: { machineId?: string; expiryWithinDays?: number }) =>
+    request<RefillPlanOut>("GET", `/api/v1/inventory/refill-plan${qs(p)}`),
+};
+
+// Revizijska sled (ADMIN)
+export const auditApi = {
+  list: (p: { operatorId?: string; from?: string; to?: string; limit?: number; offset?: number }) =>
+    request<PageOut<AuditEvent>>("GET", `/api/v1/audit${qs(p)}`),
+};
+
+// Javni iskalnik + najbližji avtomati za izdelek
+export const publicProductsApi = {
+  search: (q: string) =>
+    request<{ items: PublicProduct[]; total: number }>(
+      "GET",
+      `/api/v1/public/products${qs({ q })}`,
+      undefined,
+      false,
+    ),
+  machines: (productId: string) =>
+    request<PublicProductMachines>(
+      "GET",
+      `/api/v1/public/products/${encodeURIComponent(productId)}/machines`,
+      undefined,
+      false,
+    ),
 };
