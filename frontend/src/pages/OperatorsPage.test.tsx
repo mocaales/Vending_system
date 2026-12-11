@@ -4,7 +4,11 @@ import OperatorsPage from "./OperatorsPage";
 import { fakeGateway, gatewayError, page } from "../test/fakeGateway";
 
 vi.mock("../auth/AuthContext", () => ({
-  useAuth: () => ({ operator: { id: "o1", name: "Jaz", email: "jaz@x.si" } }),
+  useAuth: () => ({
+    operator: { id: "o1", name: "Jaz", email: "jaz@x.si", role: "ADMIN" },
+    role: "ADMIN",
+    canWrite: true,
+  }),
 }));
 
 const ME = {
@@ -12,6 +16,7 @@ const ME = {
   email: "jaz@x.si",
   name: "Jaz",
   status: "ACTIVE",
+  role: "ADMIN",
   createdAt: "2026-11-01T10:00:00Z",
 };
 const OTHER = {
@@ -19,6 +24,7 @@ const OTHER = {
   email: "drugi@x.si",
   name: "Drugi",
   status: "ACTIVE",
+  role: "ADMIN",
   createdAt: "2026-11-01T10:00:00Z",
 };
 const OFF = {
@@ -26,6 +32,7 @@ const OFF = {
   email: "off@x.si",
   name: "Off",
   status: "DEACTIVATED",
+  role: "VIEWER",
   createdAt: "2026-11-01T10:00:00Z",
   deactivatedAt: "2026-11-10T10:00:00Z",
 };
@@ -66,7 +73,7 @@ it("shows a retry on load failure", async () => {
   expect(screen.getByRole("button", { name: "Poskusi znova" })).toBeVisible();
 });
 
-it("edits an operator and saves email and name only", async () => {
+it("edits an operator and saves email, name and role", async () => {
   const sent = fakeGateway({
     "GET /api/v1/operators?limit=200": [200, page([ME, OTHER])],
     "PUT /api/v1/operators/o2": [200, { ...OTHER, name: "Novo ime" }],
@@ -75,11 +82,13 @@ it("edits an operator and saves email and name only", async () => {
   await screen.findByText("drugi@x.si");
   fireEvent.click(screen.getByRole("button", { name: "Uredi drugi@x.si" }));
   fireEvent.change(screen.getByLabelText("Ime"), { target: { value: "Novo ime" } });
+  fireEvent.change(screen.getByLabelText("Vloga"), { target: { value: "VIEWER" } });
   fireEvent.click(screen.getByRole("button", { name: "Shrani" }));
   expect(await screen.findByText("Podatki operaterja so shranjeni.")).toBeVisible();
   expect(sent.find((r) => r.method === "PUT")!.body).toEqual({
     email: "drugi@x.si",
     name: "Novo ime",
+    role: "VIEWER",
   });
 });
 

@@ -2,11 +2,13 @@ import { useEffect, useState, FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { categoriesApi, CategoryOut, GatewayError } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 
 const errorText = (err: unknown) =>
   err instanceof GatewayError ? getErrorMessage(err.body.code) : "Napaka.";
 
 export default function CategoriesPage() {
+  const { canWrite } = useAuth();
   const [categories, setCategories] = useState<CategoryOut[]>([]);
   const [editing, setEditing] = useState<CategoryOut | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,14 +45,16 @@ export default function CategoriesPage() {
       </div>
 
       {/* key: ob menjavi kategorije se obrazec napolni na novo */}
-      <CategoryForm
-        key={editing?.id ?? "new"}
-        category={editing}
-        onDone={() => {
-          setEditing(null);
-          load();
-        }}
-      />
+      {canWrite && (
+        <CategoryForm
+          key={editing?.id ?? "new"}
+          category={editing}
+          onDone={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
 
       {error && <div className="alert alert-error">{error}</div>}
 
@@ -60,7 +64,7 @@ export default function CategoriesPage() {
             <tr>
               <th>Ime</th>
               <th>Opis</th>
-              <th>Dejanja</th>
+              {canWrite && <th>Dejanja</th>}
             </tr>
           </thead>
           <tbody>
@@ -68,14 +72,16 @@ export default function CategoriesPage() {
               <tr key={c.id}>
                 <td>{c.name}</td>
                 <td style={{ color: "var(--text-secondary)" }}>{c.description}</td>
-                <td>
-                  <div className="flex-row">
-                    <button onClick={() => setEditing(c)}>Uredi</button>
-                    <button className="danger" onClick={() => handleDelete(c)}>
-                      Izbriši
-                    </button>
-                  </div>
-                </td>
+                {canWrite && (
+                  <td>
+                    <div className="flex-row">
+                      <button onClick={() => setEditing(c)}>Uredi</button>
+                      <button className="danger" onClick={() => handleDelete(c)}>
+                        Izbriši
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

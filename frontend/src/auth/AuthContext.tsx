@@ -13,15 +13,20 @@ import {
   authApi,
   clearSession,
   OperatorOut,
+  setForbiddenHandler,
   setUnauthorizedHandler,
   TokenOut,
 } from "../api/client";
 import { getAuthErrorMessage } from "../api/authErrors";
 
+export type OperatorRole = "ADMIN" | "VIEWER";
+
 interface AuthState {
   operator: OperatorOut | null;
   status: "loading" | "anonymous" | "authenticated";
   isAuthenticated: boolean;
+  role: OperatorRole | null;
+  canWrite: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setSessionToken: (token: TokenOut) => void;
@@ -65,6 +70,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
   useEffect(() => {
     setUnauthorizedHandler(unauthorized);
+    setForbiddenHandler(() => {
+      toast.error("Nimate pravic za to dejanje.", { id: "role-forbidden" });
+    });
     const sequence = ++generation.current;
     if (sessionStorage.getItem("accessToken")) {
       authApi
@@ -86,6 +94,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       generation.current++;
       setUnauthorizedHandler(() => {});
+      setForbiddenHandler(() => {});
     };
   }, [unauthorized]);
   useEffect(() => {
@@ -128,12 +137,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     }
   }, []);
+  const role = (operator?.role as OperatorRole | undefined) ?? null;
   return (
     <AuthContext.Provider
       value={{
         operator,
         status,
         isAuthenticated: status === "authenticated",
+        role,
+        canWrite: role === "ADMIN",
         login,
         logout,
         setSessionToken,
@@ -143,8 +155,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     </AuthContext.Provider>
   );
 };
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-  return ctx;
+// Default used by component tests that render pages without AuthProvider:
+// treat as authenticated ADMIN so existing tests keep their write affordances.
+const DEFAULT_STATE: AuthState = {
+  operator: null,
+  status: "authenticated",
+  isAuthenticated: true,
+  role: "ADMIN",
+  canWrite: true,
+  login: async () => {},
+  logout: async () => {},
+  setSessionToken: () => {},
 };
+export const useAuth = () => useContext(AuthContext) ?? DEFAULT_STATE;

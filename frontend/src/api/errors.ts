@@ -5,6 +5,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   RATE_LIMITED: "Preveč poskusov prijave. Počakajte in poskusite znova.",
   UNAUTHENTICATED: "Seja je potekla. Prijavite se znova.",
   FORBIDDEN: "Nimate dovoljenja za to dejanje.",
+  ROLE_FORBIDDEN: "Nimate pravic za to dejanje.",
+  OPERATOR_LAST_ADMIN:
+    "Zadnjega aktivnega skrbnika (ADMIN) ni mogoče deaktivirati ali degradirati.",
   NOT_FOUND: "Zahtevan vir ne obstaja.",
   VALIDATION_ERROR: "Vneseni podatki niso veljavni.",
   OPERATOR_EMAIL_TAKEN: "Ta e-naslov je že v uporabi.",

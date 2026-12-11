@@ -31,6 +31,12 @@ let unauthorizedHandler = (_code: string) => {
 export const setUnauthorizedHandler = (handler: (code: string) => void) => {
   unauthorizedHandler = handler;
 };
+let forbiddenHandler = (_code: string) => {
+  void _code;
+};
+export const setForbiddenHandler = (handler: (code: string) => void) => {
+  forbiddenHandler = handler;
+};
 export const clearSession = () => {
   sessionStorage.removeItem("accessToken");
   sessionStorage.removeItem("expiresAt");
@@ -85,6 +91,10 @@ const request = async <T>(
       clearSession();
       unauthorizedHandler(data.code ?? "UNAUTHENTICATED");
     }
+    // Global toast on role rejection; pages still get the thrown error for their own state.
+    if (res.status === 403 && auth && data.code === "ROLE_FORBIDDEN") {
+      forbiddenHandler(data.code);
+    }
     const retryAfter = Number(res.headers.get("Retry-After"));
     throw new GatewayError(
       res.status,
@@ -113,6 +123,7 @@ export const authApi = {
 
 // Operators
 export type OperatorIn = Gw["schemas"]["OperatorIn"];
+export type OperatorUpdate = Gw["schemas"]["OperatorUpdate"];
 
 export interface PageOut<T> {
   items: T[];
@@ -129,7 +140,7 @@ export const operatorsApi = {
     ),
   get: (id: string) => request<OperatorOut>("GET", `/api/v1/operators/${id}`),
   create: (data: OperatorIn) => request<OperatorOut>("POST", "/api/v1/operators", data),
-  update: (id: string, data: { email: string; name: string }) =>
+  update: (id: string, data: OperatorUpdate) =>
     request<OperatorOut>("PUT", `/api/v1/operators/${id}`, data),
   deactivate: (id: string) => request<void>("DELETE", `/api/v1/operators/${id}`),
   resetPassword: (id: string, newPassword: string) =>

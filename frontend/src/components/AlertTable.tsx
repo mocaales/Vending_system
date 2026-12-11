@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { alertsApi, AlertOut, AlertType, GatewayError } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { formatDateTime, shortId } from "../format";
 
 const TYPES: Record<AlertType, string> = {
@@ -65,6 +66,7 @@ interface Props {
 }
 
 export default function AlertTable({ alerts, machineNames, onChanged }: Props) {
+  const { canWrite } = useAuth();
   const [showResolved, setShowResolved] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
@@ -126,7 +128,7 @@ export default function AlertTable({ alerts, machineNames, onChanged }: Props) {
                 <th>Potrjen</th>
                 <th>Obvestilo</th>
                 <th>Predali</th>
-                <th>Dejanja</th>
+                {canWrite && <th>Dejanja</th>}
               </tr>
             </thead>
             <tbody>
@@ -149,29 +151,33 @@ export default function AlertTable({ alerts, machineNames, onChanged }: Props) {
                         <div key={s.slotCode}>{slotDetail(s)}</div>
                       ))}
                     </td>
-                    <td>
-                      {a.status === "ACTIVE" && a.acknowledgedAt === null && (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void run(a.id, () => alertsApi.acknowledge(a.id), "Alarm je potrjen.")
-                          }
-                        >
-                          Potrdi
-                        </button>
-                      )}{" "}
-                      {a.status === "ACTIVE" && !AUTO_RESOLVED[a.type] && resolvingId !== a.id && (
-                        <button disabled={busy} onClick={() => setResolvingId(a.id)}>
-                          Razreši
-                        </button>
-                      )}
-                      {a.status === "ACTIVE" && AUTO_RESOLVED[a.type] && (
-                        <span>{AUTO_RESOLVED[a.type]}</span>
-                      )}
-                      {resolvingId === a.id && (
-                        <ResolveForm busy={busy} onSubmit={(e) => resolve(e, a.id)} />
-                      )}
-                    </td>
+                    {canWrite && (
+                      <td>
+                        {a.status === "ACTIVE" && a.acknowledgedAt === null && (
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void run(a.id, () => alertsApi.acknowledge(a.id), "Alarm je potrjen.")
+                            }
+                          >
+                            Potrdi
+                          </button>
+                        )}{" "}
+                        {a.status === "ACTIVE" &&
+                          !AUTO_RESOLVED[a.type] &&
+                          resolvingId !== a.id && (
+                            <button disabled={busy} onClick={() => setResolvingId(a.id)}>
+                              Razreši
+                            </button>
+                          )}
+                        {a.status === "ACTIVE" && AUTO_RESOLVED[a.type] && (
+                          <span>{AUTO_RESOLVED[a.type]}</span>
+                        )}
+                        {resolvingId === a.id && (
+                          <ResolveForm busy={busy} onSubmit={(e) => resolve(e, a.id)} />
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { GatewayError, MachineOut, machinesApi, SaleOut, salesApi } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { useProductNames } from "../api/useProductNames";
 import { formatDateTime, formatMoney, shortId } from "../format";
 import NavBar from "../components/NavBar";
@@ -103,6 +104,7 @@ function CloseForm({
 }
 
 export default function ReconciliationsPage() {
+  const { canWrite } = useAuth();
   const [params, setParams] = useSearchParams();
   const machineId = params.get("machineId") ?? "";
   const [offset, setOffset] = useState(0);
@@ -197,7 +199,7 @@ export default function ReconciliationsPage() {
                 <th>Količina</th>
                 <th>Cena</th>
                 <th>Razlog</th>
-                <th>Dejanja</th>
+                {canWrite && <th>Dejanja</th>}
               </tr>
             </thead>
             <tbody>
@@ -210,29 +212,31 @@ export default function ReconciliationsPage() {
                   <td>{s.quantity}</td>
                   <td>{formatMoney(s.unitPricePaid, s.currency)}</td>
                   <td>{s.inventory.reason ? REASONS[s.inventory.reason] : "—"}</td>
-                  <td>
-                    {openId === s.saleId ? (
-                      <CloseForm
-                        sale={s}
-                        onCancel={() => setOpenId(null)}
-                        onClosed={() => {
-                          setOpenId(null);
-                          setClosedMessage(true);
-                          setSales((prev) => prev.filter((x) => x.saleId !== s.saleId));
-                          setTotal((t) => Math.max(0, t - 1));
-                        }}
-                      />
-                    ) : (
-                      <button
-                        onClick={() => {
-                          setClosedMessage(false);
-                          setOpenId(s.saleId);
-                        }}
-                      >
-                        Zapri neskladje
-                      </button>
-                    )}
-                  </td>
+                  {canWrite && (
+                    <td>
+                      {openId === s.saleId ? (
+                        <CloseForm
+                          sale={s}
+                          onCancel={() => setOpenId(null)}
+                          onClosed={() => {
+                            setOpenId(null);
+                            setClosedMessage(true);
+                            setSales((prev) => prev.filter((x) => x.saleId !== s.saleId));
+                            setTotal((t) => Math.max(0, t - 1));
+                          }}
+                        />
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setClosedMessage(false);
+                            setOpenId(s.saleId);
+                          }}
+                        >
+                          Zapri neskladje
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

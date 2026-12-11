@@ -10,6 +10,7 @@ import {
   productsApi,
 } from "../api/client";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { Field } from "../components/Field";
 
 const errorText = (err: unknown) =>
@@ -18,6 +19,7 @@ const errorText = (err: unknown) =>
 type Status = "ACTIVE" | "ARCHIVED";
 
 export default function ProductsPage() {
+  const { canWrite } = useAuth();
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [categories, setCategories] = useState<CategoryOut[]>([]);
   const [status, setStatus] = useState<Status>("ACTIVE");
@@ -71,9 +73,11 @@ export default function ProductsPage() {
         <nav className="nav">
           <Link to="/">← Nadzorna plošča</Link>
           <Link to="/categories">Kategorije</Link>
-          <button className="primary" onClick={() => setEditing("new")}>
-            + Dodaj izdelek
-          </button>
+          {canWrite && (
+            <button className="primary" onClick={() => setEditing("new")}>
+              + Dodaj izdelek
+            </button>
+          )}
         </nav>
       </div>
 
@@ -129,12 +133,14 @@ export default function ProductsPage() {
                 <td style={{ color: "var(--text-secondary)" }}>{p.allergens.join(", ")}</td>
                 <td>
                   {p.status === "ACTIVE" ? (
-                    <div className="flex-row">
-                      <button onClick={() => setEditing(p)}>Uredi</button>
-                      <button className="danger" onClick={() => handleArchive(p)}>
-                        Arhiviraj
-                      </button>
-                    </div>
+                    canWrite ? (
+                      <div className="flex-row">
+                        <button onClick={() => setEditing(p)}>Uredi</button>
+                        <button className="danger" onClick={() => handleArchive(p)}>
+                          Arhiviraj
+                        </button>
+                      </div>
+                    ) : null
                   ) : (
                     <span className="badge badge-inactive">Arhiviran</span>
                   )}
