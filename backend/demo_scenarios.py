@@ -12,6 +12,9 @@ Scenariji:
   retire-with-stock       umik avtomata z zalogo -> 409, po praznjenju 204
   redeploy                ponovni zagon sales-service med klici prek gatewaya (ponovno ustvari)
   jwt                     popačen in potekel JWT -> 401; neposreden klic brez JWT -> 401
+  logging                 prodaja z znanim X-Trace-Id -> zapisi storitev z istim correlation ID
+  rabbit-down             RabbitMQ ustavljen -> prodaja in meritev uspeta, po zagonu spet zapisi
+                          v vrsti (ustavi zaboj.)
 
 Uporaba (iz korena repozitorija, sklad teče):
     set -a; . ./.env; set +a
@@ -23,6 +26,12 @@ Uporaba (iz korena repozitorija, sklad teče):
 Brez imen se poženejo samo scenariji, ki ne posegajo v zabojnike. Scenariji, ki zabojnik
 ustavijo ali ponovno ustvarijo (inventory-down, smtp-outage, redeploy), ga vedno povrnejo
 (`docker compose`), vendar jih je treba navesti po imenu ali z --all.
+Dnevniki (logging, rabbit-down): RABBITMQ_ADMIN_USER, RABBITMQ_ADMIN_PASSWORD,
+RABBITMQ_MANAGEMENT_URL (privzeto http://127.0.0.1:15672), LOG_SERVICE_URL (privzeto
+http://127.0.0.1:8090) in LOG_SERVICE_TOKEN.
+Brez dosegljivega log-service scenarij logging prebere vrsto vending.logs.q prek RabbitMQ API.
+`docker compose` teče v COMPOSE_DIR (privzeto koren repozitorija) z neobvezno COMPOSE_ENV_FILE;
+projekt izbere COMPOSE_PROJECT_NAME.
 Okolje: BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD, GATEWAY_URL (privzeto
 http://localhost:8080), MAILPIT_URL (privzeto http://localhost:8025); scenarij jwt še JWT_SECRET.
 Vrne 0, ko vsi izbrani scenariji uspejo, sicer 1.
@@ -59,6 +68,10 @@ from smoke_test import (
 REPOSITORY = Path(__file__).parents[1]  # docker compose najde docker-compose.yml v korenu
 RECOVERY_SECONDS = 120  # Sales ponavlja zmanjšanje z naraščajočim zamikom (5 s, 10 s, 20 s ...)
 MAILPIT_URL = os.environ.get("MAILPIT_URL", "http://localhost:8025").rstrip("/")
+LOG_QUEUE = "vending.logs.q"
+LOG_SERVICES = ("gateway", "sales-service", "inventory-service", "product-service")
+JAVA_SERVICES = ("machine-service", "monitoring-service", "sales-service")
+PEEK_LIMIT = 1000  # RabbitMQ management API zavrne večje count
 ATTEMPTS = 5  # poskusi, da Inventory ustavimo pred outboxom Sales (ta pregleda vsako sekundo)
 
 
@@ -72,9 +85,11 @@ def check(condition: bool, message: str) -> None:
 
 
 def compose(*args: str) -> subprocess.CompletedProcess[str]:
+    env_file = os.environ.get("COMPOSE_ENV_FILE")
+    base = ["docker", "compose", *(["--env-file", env_file] if env_file else [])]
     return subprocess.run(
-        ["docker", "compose", *args],
-        cwd=REPOSITORY,
+        [*base, *args],
+        cwd=os.environ.get("COMPOSE_DIR", REPOSITORY),
         check=True,
         capture_output=True,
         text=True,
@@ -500,8 +515,173 @@ def jwt_scenario(http: httpx.Client) -> None:
     say("isti klic z veljavnim JWT -> 200 (kontrola)")
 
 
+# --- dnevniki (RabbitMQ, log-service) ------------------------------------------------------
+
+
+def queue_lines(messages: list[dict], correlation_id: str) -> dict[str, list[str]]:
+    """Iz sporočil vrste izbere zapise ene korelacije; vrne `line` po storitvah."""
+    result: dict[str, list[str]] = {}
+    for message in messages:
+        try:
+            body = json.loads(message["payload"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if isinstance(body, dict) and body.get("correlationId") == correlation_id:
+            result.setdefault(str(body.get("service")), []).append(str(body.get("line")))
+    return result
+
+
+def missing_services(lines: dict[str, list[str]]) -> list[str]:
+    return [name for name in LOG_SERVICES if name not in lines]
+
+
+def log_service_available(
+    url: str, token: str, transport: httpx.BaseTransport | None = None
+) -> bool:
+    """log-service uporabimo samo z žetonom in ko odgovori na /health/ready."""
+    if not token:
+        return False
+    try:
+        with httpx.Client(timeout=3.0, transport=transport) as client:
+            return client.get(f"{url}/health/ready").status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def rabbit() -> httpx.Client:
+    return httpx.Client(
+        base_url=os.environ.get("RABBITMQ_MANAGEMENT_URL", "http://127.0.0.1:15672"),
+        auth=(
+            os.environ.get("RABBITMQ_ADMIN_USER", "vending_admin"),
+            os.environ.get("RABBITMQ_ADMIN_PASSWORD", ""),
+        ),
+        timeout=10.0,
+    )
+
+
+def queue_depth(client: httpx.Client) -> int:
+    return expect(client.get(f"/api/queues/%2F/{LOG_QUEUE}"), 200)["messages"]
+
+
+def peek_queue(client: httpx.Client) -> list[dict]:
+    """Prebere vrsto brez porabe (ack_requeue_true); vidi največ prvih PEEK_LIMIT sporočil."""
+    body = {"count": PEEK_LIMIT, "ackmode": "ack_requeue_true", "encoding": "auto"}
+    return expect(client.post(f"/api/queues/%2F/{LOG_QUEUE}/get", json=body), 200)
+
+
+def traced_sale(http: httpx.Client, key: str, machine_id: str, product: dict, trace: str) -> dict:
+    event = sale_event(machine_id, product, quantity=1)
+    response = http.post(
+        "/api/v1/device/sales",
+        json=event,
+        headers={"X-Machine-Key": key, "X-Trace-Id": trace},
+    )
+    expect(response, 201)
+    return event
+
+
+def wait_for_trace(client: httpx.Client, trace: str, wanted: Callable[[dict], bool]) -> dict:
+    """Počaka, da so v vrsti zapisi korelacije `trace`, ki ustrezajo `wanted`."""
+    found: dict[str, list[str]] = {}
+
+    def look() -> bool:
+        nonlocal found
+        found = queue_lines(peek_queue(client), trace)
+        return wanted(found)
+
+    wait_until(look, f"zapisi korelacije {trace} v {LOG_QUEUE}", timeout=45)
+    return found
+
+
+def has_gateway_and_java(lines: dict[str, list[str]]) -> bool:
+    return "gateway" in lines and any(name in lines for name in JAVA_SERVICES)
+
+
+def logs_from_log_service(url: str, token: str, trace: str, expected: list[str]) -> None:
+    today = datetime.now(UTC).date().isoformat()
+    headers = {"X-Service-Token": token}
+    with httpx.Client(base_url=url, headers=headers, timeout=30.0) as client:
+        imported = expect(client.post("/logs"), 200)
+        say(f"POST /logs -> uvoženo {imported['imported']}, ostane {imported['remaining']}")
+        items: list[dict] = []
+
+        def fetch() -> bool:
+            nonlocal items
+            params = {"correlationId": trace, "limit": 100}
+            items = expect(client.get(f"/logs/{today}/{today}", params=params), 200)["items"]
+            names = {item["service"] for item in items}
+            return all(name in names for name in expected)
+
+        if not poll(lambda: client.post("/logs") and fetch(), 30):
+            raise SmokeError(f"log-service: manjkajo zapisi storitev {expected}")
+        stamps = [item["timestamp"] for item in items]
+        check(stamps == sorted(stamps), "log-service: zapisi niso po času")
+        for item in items:
+            say(f"{item['service']:<18} {item['line'][:150]}")
+        expect(client.delete("/logs"), 204)
+        total = expect(client.get(f"/logs/{today}/{today}"), 200)["total"]
+        check(total == 0, f"po DELETE /logs je total {total}")
+        say("DELETE /logs -> 204, GET -> total 0")
+
+
+def logging_scenario(http: httpx.Client) -> None:
+    """Prodaja z znanim X-Trace-Id: zapisi gatewaya in storitev z istim correlation ID."""
+    machine_id, key, product = prepare(http, 5)
+    trace = str(uuid4())
+    event = traced_sale(http, key, machine_id, product, trace)
+    say(f"prodaja {event['saleId']} z X-Trace-Id {trace}")
+    wait_until(lambda: sale_state(http, event["saleId"]) == "APPLIED", "outbox -> APPLIED")
+
+    url = os.environ.get("LOG_SERVICE_URL", "http://127.0.0.1:8090").rstrip("/")
+    token = os.environ.get("LOG_SERVICE_TOKEN", "")
+    if log_service_available(url, token):
+        say("log-service dosegljiv: uvoz iz RabbitMQ, iskanje po korelaciji, brisanje")
+        expected = ["gateway", "sales-service"]
+        logs_from_log_service(url, token, trace, expected)
+        return
+
+    say("log-service ni dosegljiv (čaka #198): berem vrsto vending.logs.q prek RabbitMQ API")
+    with rabbit() as client:
+        say(f"v vrsti {queue_depth(client)} sporočil (vidi se prvih {PEEK_LIMIT})")
+        lines = wait_for_trace(client, trace, has_gateway_and_java)
+    for service, service_lines in lines.items():
+        for line in service_lines:
+            say(f"{service:<18} {line[:150]}")
+    missing = missing_services(lines)
+    if missing:
+        say(f"brez zapisov: {', '.join(missing)} (product/inventory čakata #196, log-service #198)")
+
+
+def rabbit_down(http: httpx.Client) -> None:
+    """RabbitMQ ustavljen: prodaja in meritev uspeta, ostalo teče; po zagonu zapisi spet v vrsti."""
+    machine_id, key, product = prepare(http, 5)
+    compose("stop", "-t", "0", "rabbitmq")
+    try:
+        say("docker compose stop rabbitmq")
+        outage = str(uuid4())
+        event = traced_sale(http, key, machine_id, product, outage)
+        send_measurement(http, key, machine_id, "4.0")
+        say("prodaja in meritev med izpadom: 201")
+        wait_until(lambda: sale_state(http, event["saleId"]) == "APPLIED", "outbox -> APPLIED")
+        ps = compose("ps", "--format", "{{.Service}} {{.Health}}").stdout.split("\n")
+        sick = [row for row in ps if row.strip() and not row.endswith(" healthy")]
+        check(not sick, f"storitve niso healthy: {sick}")
+        say(f"vseh {len(ps) - 1} zagnanih zabojnikov healthy")
+    finally:
+        compose("up", "-d", "--wait", "rabbitmq")
+    say("docker compose up -d --wait rabbitmq")
+    fresh = str(uuid4())
+    machine_id, key, product = prepare(http, 5)
+    traced_sale(http, key, machine_id, product, fresh)
+    with rabbit() as client:
+        lines = wait_for_trace(client, fresh, has_gateway_and_java)
+        buffered = queue_lines(peek_queue(client), outage)
+    say(f"novi zapisi v vrsti: {', '.join(sorted(lines))}")
+    say(f"zapisi iz izpada, ki so počakali v pomnilniku: {', '.join(sorted(buffered)) or 'ni'}")
+
+
 # Scenariji, ki zabojnik ustavijo ali ponovno ustvarijo (vedno ga povrnejo): le z imenom ali --all.
-DISRUPTIVE = {"inventory-down", "smtp-outage", "redeploy"}
+DISRUPTIVE = {"inventory-down", "smtp-outage", "redeploy", "rabbit-down"}
 
 SCENARIOS = {
     "refill": refill,
@@ -515,6 +695,8 @@ SCENARIOS = {
     "retire-with-stock": retire_with_stock,
     "redeploy": redeploy,
     "jwt": jwt_scenario,
+    "logging": logging_scenario,
+    "rabbit-down": rabbit_down,
 }
 
 

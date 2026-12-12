@@ -13,7 +13,9 @@
 | `simulator/` | simulator avtomatov | Python 3.12, httpx | Nejc Cekuta |
 | `seed.py`, `export_openapi.py` | začetni podatki prek gatewaya, izvoz in primerjava OpenAPI | Python | Nejc Cekuta |
 | `smoke_test.py` | preverjanje glavnega toka od prijave do alarma | Python | Nejc Cekuta (opravilo `smoke` v CI: Darko Sever) |
-| `demo_scenarios.py` | demo scenariji prek gatewaya (prodaja in zaloga) | Python | Nejc Cekuta |
+| `demo_scenarios.py` | demo scenariji prek gatewaya (prodaja, zaloga, beleženje) | Python | Nejc Cekuta |
+| `rabbitmq` (`../infra/rabbitmq/`) | broker za dnevnike: exchange `vending.logs`, vrsta `vending.logs.q`; AMQP 127.0.0.1:5672, management UI http://localhost:15672 | RabbitMQ 4 | Aleš Močnik |
+| `log-service/` | uvoz zapisov iz RabbitMQ, iskanje in brisanje (`POST /logs`, `GET /logs/{od}/{do}`, `DELETE /logs`); gostitelj 127.0.0.1:8090, lastna baza `log-db` (čaka #198) | FastAPI (Python 3.12) | Nejc Cekuta |
 
 Struktura komponent: [docs/01 §9](../docs/01-arhitektura.md#9-struktura-komponent). Zagon: [docs/01 §10](../docs/01-arhitektura.md#10-zagon-v-dockerju). Končne točke: [docs/03](../docs/03-api-pogodbe.md).
 
@@ -79,9 +81,11 @@ python backend/demo_scenarios.py --help                 # seznam imen
 python backend/demo_scenarios.py --all                  # vsi, tudi moteči
 ```
 
-Varni scenariji (brez posega v zabojnike): `refill`, `repeated-sale`, `archive-reconciliation`, `temperature`, `offline`, `foreign-key`, `retire-with-stock`, `jwt`.
+Okolje za dnevnike: `RABBITMQ_ADMIN_USER`, `RABBITMQ_ADMIN_PASSWORD` (iz `.env`), neobvezno `RABBITMQ_MANAGEMENT_URL`, `LOG_SERVICE_URL`, `LOG_SERVICE_TOKEN`. Če Compose teče v drugi mapi ali projektu: `COMPOSE_DIR`, `COMPOSE_ENV_FILE`, `COMPOSE_PROJECT_NAME`.
 
-Moteči scenariji (`inventory-down`, `smtp-outage`, `redeploy`) se poženejo samo po imenu ali z `--all`. Zabojnik vedno povrnejo (`docker compose`).
+Varni scenariji (brez posega v zabojnike): `refill`, `repeated-sale`, `archive-reconciliation`, `temperature`, `offline`, `foreign-key`, `retire-with-stock`, `jwt`, `logging`.
+
+Moteči scenariji (`inventory-down`, `smtp-outage`, `redeploy`, `rabbit-down`) se poženejo samo po imenu ali z `--all`. Zabojnik vedno povrnejo (`docker compose`).
 
 | Scenarij | Koraki | Dokaz |
 |---|---|---|
@@ -93,9 +97,11 @@ Moteči scenariji (`inventory-down`, `smtp-outage`, `redeploy`) se poženejo sam
 | `foreign-key` | ključ avtomata A na avtomatu B | 403 `MACHINE_KEY_MISMATCH` |
 | `retire-with-stock` | umik avtomata z zalogo | 409; po praznjenju 204 |
 | `jwt` | popačen podpis, potekel žeton, neposreden klic storitve | 401 `TOKEN_INVALID`; 401 `TOKEN_EXPIRED`; brez JWT 401, z JWT 200 |
+| `logging` | prodaja z znanim `X-Trace-Id`, nato zapisi z istim correlation ID | gateway + vsaj ena Java storitev v vrsti `vending.logs.q`; z log-service: `POST /logs`, `GET /logs/<danes>/<danes>?correlationId=`, `DELETE /logs` → `total` 0 |
 | `inventory-down` (moteč) | prodaja, takoj `docker compose stop inventory-service`, nova prodaja, ponoven zagon | `PENDING`, nova prodaja 503 (nič se ne shrani), po zagonu `APPLIED` |
 | `smtp-outage` (moteč) | Mailpit ustavljen med alarmom, nato ponoven zagon | obvestilo `PENDING`, po zagonu `SENT` |
 | `redeploy` (moteč) | ponovni zagon sales-service med klici prek gatewaya | klici se po ponovnem zagonu nadaljujejo |
+| `rabbit-down` (moteč) | `docker compose stop rabbitmq`, prodaja in meritev, zagon | oboje 201, ostali zabojniki healthy; po zagonu novi zapisi v vrsti |
 
 Ročno preverjanje JWT:
 
