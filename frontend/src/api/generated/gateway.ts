@@ -758,7 +758,9 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description Datum v obliki YYYY-MM-DD (validira gateway v routerju). */
                     from: string;
+                    /** @description Datum v obliki YYYY-MM-DD (validira gateway v routerju). */
                     to: string;
                 };
                 cookie?: never;
