@@ -158,7 +158,9 @@ jobs:
           failed=()
           for c in $COMPONENTS; do
             echo "::group::mvn validate $c"
-            mvn_bin=mvn; [ -x "$c/mvnw" ] && mvn_bin=./mvnw
+            # Preferiraj sistemski mvn (iz setup-java) — mvnw je `only-script`, ki vsakič
+            # prenese apache-maven-*-bin.zip z wget; Maven Central vcasih vrne 503, kar umori build.
+            mvn_bin=mvn; command -v mvn >/dev/null 2>&1 || { [ -x "$c/mvnw" ] && mvn_bin=./mvnw; }
             (cd "$c" && mvn_retry "$mvn_bin" -B -ntp validate) || failed+=("$c")
             echo "::endgroup::"
           done
@@ -323,7 +325,9 @@ jobs:
           failed=()
           for c in $COMPONENTS; do
             echo "::group::mvn package $c"
-            mvn_bin=mvn; [ -x "$c/mvnw" ] && mvn_bin=./mvnw
+            # Preferiraj sistemski mvn (iz setup-java) — mvnw je `only-script`, ki vsakič
+            # prenese apache-maven-*-bin.zip z wget; Maven Central vcasih vrne 503, kar umori build.
+            mvn_bin=mvn; command -v mvn >/dev/null 2>&1 || { [ -x "$c/mvnw" ] && mvn_bin=./mvnw; }
             (cd "$c" && mvn_retry "$mvn_bin" -B -ntp -DskipTests package) || failed+=("$c")
             echo "::endgroup::"
           done
@@ -551,7 +555,9 @@ jobs:
           failed=()
           for c in $COMPONENTS; do
             echo "::group::mvn verify $c"
-            mvn_bin=mvn; [ -x "$c/mvnw" ] && mvn_bin=./mvnw
+            # Preferiraj sistemski mvn (iz setup-java) — mvnw je `only-script`, ki vsakič
+            # prenese apache-maven-*-bin.zip z wget; Maven Central vcasih vrne 503, kar umori build.
+            mvn_bin=mvn; command -v mvn >/dev/null 2>&1 || { [ -x "$c/mvnw" ] && mvn_bin=./mvnw; }
             (cd "$c" && mvn_retry "$mvn_bin" -B -ntp verify) || failed+=("$c")
             echo "::endgroup::"
           done
