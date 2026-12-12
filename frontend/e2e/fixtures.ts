@@ -12,7 +12,8 @@ export const loginAsAdmin = async (page: Page): Promise<void> => {
   await page.getByLabel(/Geslo/i).fill(ADMIN_PASSWORD);
   await Promise.all([
     page.waitForURL((url) => !url.pathname.startsWith("/login")),
-    page.getByRole("button", { name: /Prijavi/i }).click(),
+    // Gumb ima tekst "Prijava" oz. "Prijavljam..." med klicem – /Prijav/i pokrije oboje.
+    page.getByRole("button", { name: /Prijav/i }).click(),
   ]);
   // Dashboard ima naslov "Nadzorna plošča".
   await expect(page.getByRole("heading", { name: /Nadzorna plošča/i })).toBeVisible();
