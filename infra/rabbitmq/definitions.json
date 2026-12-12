@@ -1,0 +1,44 @@
+{
+  "rabbit_version": "4.3",
+  "vhosts": [{ "name": "/" }],
+  "exchanges": [
+    {
+      "name": "vending.logs",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "vending.logs.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": { "x-queue-type": "classic" }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "vending.logs",
+      "vhost": "/",
+      "destination": "vending.logs.q",
+      "destination_type": "queue",
+      "routing_key": "logs.#",
+      "arguments": {}
+    }
+  ],
+  "policies": [
+    {
+      "name": "vending-logs-max-length",
+      "vhost": "/",
+      "pattern": "^vending\\.logs\\.q$",
+      "apply-to": "queues",
+      "priority": 0,
+      "definition": { "max-length": 200000, "overflow": "drop-head" }
+    }
+  ]
+}
