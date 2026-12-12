@@ -26,7 +26,8 @@ Kdo kaj dela in kdaj. Delovanje: [01-arhitektura.md](01-arhitektura.md). Končne
 | Web UI | urejanje izdelkov in kategorij; zaloga (pregled, polnitev, premiki, odpis) |
 | Končne točke Product | `/products` (GET, POST), `/products/{id}` (GET, PUT, DELETE), `/categories` (GET, POST), `/categories/{id}` (GET, PUT, DELETE) |
 | Končne točke Inventory | `GET /inventory/{machineId}`, `GET /inventory/product/{productId}`, `/inventory/{machineId}/{slot}` (GET, PUT, DELETE), `PUT /inventory/{machineId}/{slot}/threshold`, `POST /inventory/{machineId}/{slot}/decrease`, `POST /inventory/refill`, `GET /inventory/movements`, `DELETE /inventory/expired` |
-| Podatki | dve bazi: izdelki, kategorije; zaloga predalov, serije, premiki, outbox nizke zaloge; migracije Alembic |
+| Končne točke log-service | `POST /logs`, `GET /logs/{datumOd}/{datumDo}`, `DELETE /logs` ([03 §12](03-api-pogodbe.md#12-beleženje-in-log-service)); izpostavitev `127.0.0.1:8090` |
+| Podatki | dve bazi: izdelki, kategorije; zaloga predalov, serije, premiki, outbox nizke zaloge; migracije Alembic; log-service ima svojo bazo `log-db` |
 | Opravila | pošiljanje `LOW_STOCK` Monitoringu |
 | Od drugih | Machine (avtomat, predali), Monitoring (`POST /alerts`), Sales (`GET /sales`, odprte uskladitve), gateway (simulator, Web UI) |
 | Drugi potrebujejo | `GET /products/{id}` (M1-2), branje predala in `decrease` (M1-3), `GET /inventory/{machineId}` (Machine) |
@@ -92,7 +93,7 @@ Nihče ne čaka na drugega člana. Vsaka storitev se razvija po pogodbah v [03](
 
 ## Sprejete odločitve
 
-Sprejela ekipa 2026-11-19.
+Sprejela ekipa 2026-11-19; B7–B10 dodana 2026-12-11 (issue #193).
 
 | ID | Odločitev |
 |---|---|
@@ -102,6 +103,10 @@ Sprejela ekipa 2026-11-19.
 | B4 | Zaloga je potekla, ko je lokalni datum v Europe/Ljubljana po `expiryDate`; izdelek velja do konca dneva poteka. Pravilo velja za javno razpoložljivost in za `DELETE /inventory/expired` ([01 §6.4](01-arhitektura.md#64-predal-in-polnitev)). |
 | B5 | Prejemniki e-pošte alarmov so v `ALERT_EMAIL_TO`: en ali več naslovov, ločenih z vejico. |
 | B6 | Izdelek na zalogi se sme arhivirati; zaloga v predalih se proda do praznjenja. Nastavitev predala ali polnitev z arhiviranim izdelkom: 409 `PRODUCT_ARCHIVED`. Web UI pred arhiviranjem prikaže število predalov z izdelkom ([01 §6.5](01-arhitektura.md#65-izdelek-in-kategorija)). |
+| B7 | Sled (korelacijski ID) je glava `X-Trace-Id`; nastane na gatewayu, potuje po vseh klicih in je `correlationId` dnevniških zapisov ([03 §12](03-api-pogodbe.md#12-beleženje-in-log-service)). |
+| B8 | Log-service razvija Nejc (Python 3.12, FastAPI, lastna baza `log-db`). Sprejema zapise iz RabbitMQ in jih izpostavi prek `POST`, `GET` in `DELETE /logs`. |
+| B9 | Log-service je na gostitelju dostopen samo na `127.0.0.1:8090`. Gateway ga izpostavi kot `/api/v1/logs…` samo za vlogo `ADMIN` (načrtovano, #201; lastnik Darko). |
+| B10 | RabbitMQ prenaša samo dnevniške zapise (exchange `vending.logs`). Poslovni klici ostanejo REST; Sales → Inventory ostane prek outboxa ([01 §2](01-arhitektura.md#2-načela)). |
 
 ## Dodatki h konceptu
 

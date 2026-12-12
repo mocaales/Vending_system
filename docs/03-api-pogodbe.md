@@ -6,7 +6,7 @@ Referenca končnih točk. Izhodišče za obseg: [skupina_10.pdf](skupina_10.pdf)
 
 | Tema | Pravilo |
 |---|---|
-| Poti | storitve `/v1/...`; gateway `/api/v1/...` (pot storitve z dodano predpono `/api`). Tabele spodaj navajajo pot storitve; drugačna pot gatewaya je v opombi. |
+| Poti | storitve `/v1/...`; gateway `/api/v1/...` (pot storitve z dodano predpono `/api`). Tabele spodaj navajajo pot storitve; drugačna pot gatewaya je v opombi. Izjema: log-service (`/logs`, [§12](#12-beleženje-in-log-service)). |
 | Kdo kliče | `OPERATOR` (JWT gatewaya), `MACHINE` (`X-Machine-Key`), `PUBLIC` (brez prijave), ali ime storitve (`X-Service-Token`); `frontend-api` je modul gatewaya in uporablja `GATEWAY_SERVICE_TOKEN` |
 | Glave | `X-Trace-Id` povsod; `Authorization: Bearer <accessToken>` za `OPERATOR`; gateway odstrani identitetne glave odjemalca, nato doda `X-Operator-Id` in svoj `X-Service-Token` ter nespremenjen `Authorization` posreduje storitvi. Storitev preveri JWT; manjkajoč ali neveljaven JWT pri operaterskem klicu vrne 401. |
 | Tipi | ID-ji so UUID, `slotCode` je niz (npr. `"A1"`); denar in temperature decimalni niz (`"2.50"`); časi ISO-8601 UTC s `Z`; datumi `YYYY-MM-DD` (UTC; `expiryDate` je lokalni datum Europe/Ljubljana, [01 §6.4](01-arhitektura.md#64-predal-in-polnitev)); enumi `UPPER_SNAKE` |
@@ -55,6 +55,7 @@ Telo napake: `message` je kratko angleško besedilo, UI preslika `code` v sloven
 | 409 | `OPERATOR_IS_SELF`, `OPERATOR_LAST_ACTIVE`, `OPERATOR_LAST_ADMIN` | deaktivacija ali ponastavitev gesla samega sebe (za geslo: `PUT /auth/password`); deaktivacija zadnjega aktivnega operaterja; degradacija ali deaktivacija zadnjega aktivnega `ADMIN` |
 | 422 | `VALIDATION_ERROR`, `REFERENCE_NOT_FOUND`, `TIMESTAMP_OUT_OF_RANGE` | neveljavno polje; neznan avtomat, predal, izdelek ali kategorija; čas več kot 5 min v prihodnosti |
 | 429 | `RATE_LIMITED` | javne poti in prijava (glava `Retry-After`) |
+| 503 | `BROKER_UNAVAILABLE` | log-service ne dosegne RabbitMQ (`POST /logs`) |
 | 500, 503, 504 | `INTERNAL_ERROR`, `DEPENDENCY_UNAVAILABLE`, `UPSTREAM_TIMEOUT` | napaka; odvisnost ne odgovarja (odjemalec ponovi); časovna omejitev gatewaya |
 
 ## 3. Dogodka
@@ -261,3 +262,121 @@ Vsaka komponenta ima vsaj dve lastni točki GET, POST, PUT in DELETE. Prehodno u
 | Inventory | `/inventory/{machineId}`, `/inventory/product/{productId}`, `/inventory/{machineId}/{slot}`, `/inventory/movements` | `/inventory/{machineId}/{slot}/decrease`, `/inventory/refill` | `/inventory/{machineId}/{slot}`, `/inventory/{machineId}/{slot}/threshold` | `/inventory/{machineId}/{slot}`, `/inventory/expired` |
 | Sales | `/sales`, `/sales/{saleId}`, `/sales/stats`, `/sales/stats/{machineId}`, `/sales/stats/daily`, `/sales/export`, `/sales/closings`, `/sales/closings/{id}` | `/sales`, `/sales/closings` | `/sales/{saleId}/reconciliation`, `/sales/closings/{id}` | `/sales/closings/{id}`, `/sales/closings` |
 | Gateway | `/auth/me`, `/operators`, `/operators/{id}`, `/audit`, `/public/machines`, `/public/machines/{id}/availability`, `/public/products`, `/public/products/{id}/machines`, `/operator/dashboard`, `/operator/machines/{id}/overview` | `/auth/login`, `/operators` | `/auth/password`, `/operators/{id}`, `/operators/{id}/password` | `/auth/session`, `/operators/{id}` |
+| Log-service | `/logs/{datumOd}/{datumDo}` | `/logs` | — | `/logs` |
+
+Log-service je izjema: ima natanko tri klice, ki jih predpisuje naloga (`POST`, `GET` in `DELETE /logs`), in nima PUT; podrobnosti v [§12](#12-beleženje-in-log-service).
+
+## 12. Beleženje in log-service
+
+Načrt (implementacija v #194–#198). Dnevniški zapisi vseh komponent potujejo prek RabbitMQ do log-service, ki jih shrani v svojo bazo. Pravila beleženja so v [01 §8](01-arhitektura.md#8-skupne-konvencije). Poti log-service nemajo predpone `/v1` (izjema, ki jo predpisuje naloga).
+
+### 12.1 Sporočilo
+
+Exchange `vending.logs` (tip topic, trajen) → vrsta `vending.logs.q` (trajna), vezava `logs.#`. Routing key je `logs.<service>.<level>` z malimi črkami, npr. `logs.sales-service.info`.
+
+Telo je JSON v UTF-8 (primer):
+
+```json
+{"timestamp":"2026-12-15T16:26:04.797Z","level":"INFO","service":"sales-service","logger":"si.vending.sales.sales.SaleService","method":"POST","url":"http://sales-service:8000/v1/sales","correlationId":"3f2a9c1e-7b1d-4e2a-9f10-5a6b7c8d9e0f","message":"Prodaja zabeležena saleId=0b7e…","line":"2026-12-15 16:26:04,797 INFO http://sales-service:8000/v1/sales Correlation: 3f2a9c1e-7b1d-4e2a-9f10-5a6b7c8d9e0f [sales-service si.vending.sales.sales.SaleService] - Prodaja zabeležena saleId=0b7e…"}
+```
+
+| Polje | Pravilo |
+|---|---|
+| `timestamp` | ISO-8601 UTC s `Z` |
+| `level` | `DEBUG`, `INFO`, `WARN` ali `ERROR` |
+| `service` | ime komponente (`gateway`, `sales-service`, …) |
+| `logger` | ime logerja; `null`, če ga ni |
+| `method`, `url` | HTTP metoda in URL zahteve; `null` zunaj HTTP zahteve |
+| `correlationId` | vrednost `X-Trace-Id` ([02 B7](02-razdelitev-dela.md#sprejete-odločitve)); `null`, če je ni |
+| `message` | največ 4000 znakov; kontrolni znaki (`\r`, `\n` in drugi) se nadomestijo |
+| `line` | ista vrstica, kot se izpiše na stdout (§12.2) |
+
+AMQP lastnosti: `message_id` (UUID, enoličen za vsak zapis; log-service po njem deduplicira), `correlation_id` (= `correlationId`), `content_type` `application/json`, `delivery_mode` 2 (trajno), `app_id` (= `service`).
+
+Nikoli v zapisu: `Authorization` (JWT), `X-Service-Token`, `X-Machine-Key`, gesla, telesa zahtev, e-poštni naslovi in poizvedbeni niz (query string).
+
+### 12.2 Vrstica
+
+Ena vrstica, čas UTC:
+
+```
+<YYYY-MM-DD HH:MM:SS,mmm> <LEVEL> <url> Correlation: <correlationId> [<service> <logger>] - <message>
+```
+
+Primer:
+
+```
+2026-12-15 16:26:04,797 INFO http://sales-service:8000/v1/sales Correlation: 3f2a9c1e-7b1d-4e2a-9f10-5a6b7c8d9e0f [sales-service si.vending.sales.sales.SaleService] - Prodaja zabeležena saleId=0b7e…
+```
+
+Manjkajoč URL ali korelacijski ID se izpiše kot `-`.
+
+### 12.3 Izpad RabbitMQ
+
+- Stdout dobi vsak zapis vedno; prenos v RabbitMQ teče v ozadju.
+- Zahteve nikoli ne čakajo na broker. Nedosegljiv broker zahteve ne zavrne in je ne upočasni.
+- Zapisi čakajo v pomnilniku, največ 10 000. Ob polni čakalni vrsti se novi zapisi zavržejo z enim opozorilom na stderr na minuto.
+- Povezava se samodejno obnovi.
+
+### 12.4 Spremenljivke okolja
+
+| Spremenljivka | Prejme | Privzeto | Namen |
+|---|---|---|---|
+| `RABBITMQ_HOST` | vse komponente | — | gostitelj brokerja (`rabbitmq`) |
+| `RABBITMQ_PORT` | vse komponente | — | vrata brokerja |
+| `RABBITMQ_LOG_USER`, `RABBITMQ_LOG_PASSWORD` | komponente | — | uporabnik, ki sme samo objavljati na `vending.logs` |
+| `RABBITMQ_LOG_CONSUMER_USER`, `RABBITMQ_LOG_CONSUMER_PASSWORD` | log-service | — | uporabnik, ki sme samo brati `vending.logs.q` |
+| `LOG_AMQP_ENABLED` | komponente | `true` v Compose, `false` v enotskih testih | vklop prenosa v RabbitMQ; stdout ostane |
+| `LOG_LEVEL` | komponente | `INFO` | najnižja stopnja zapisa |
+| `LOG_SERVICE_TOKEN` | log-service, klicatelji (skripte, demo) | — | notranji žeton za `/logs` |
+| `LOG_DB_PASSWORD` | log-service | — | geslo baze `log-db` |
+
+Vrednosti niso v repozitoriju; vzorec je v `.env.example`.
+
+### 12.5 log-service API
+
+Naslov: v Compose `http://log-service:8000`; na gostitelju `http://127.0.0.1:8090`. Vsi klici razen `/health/*` zahtevajo `X-Service-Token: <LOG_SERVICE_TOKEN>` (primerjava v konstantnem času); manjkajoč ali napačen žeton → 401 `UNAUTHENTICATED`. Napake so v obliki `{code, message, traceId}` ([§2](#2-napake)).
+
+| Pot | Uspeh | Napake | Namen |
+|---|---|---|---|
+| `POST /logs` | 200 `{imported, duplicates, remaining}` | 401; 503 `BROKER_UNAVAILABLE` | prebere `vending.logs.q` (`basic_get`) do prazne vrste ali 10 000 sporočil na klic; shrani v bazo; potrdi (ack) šele po commitu |
+| `GET /logs/{datumOd}/{datumDo}` | 200 `{items, total, limit, offset}` | 401; 422 `VALIDATION_ERROR` | iskanje zapisov |
+| `DELETE /logs` | 204 | 401 | izbriše vse shranjene zapise |
+| `GET /health/live`, `GET /health/ready` | 200 | 503, če baza ni dosegljiva | zdravje; brez žetona |
+
+Pravila `POST /logs`:
+
+- `message_id` je enoličen. Ponovna dostava istega zapisa se prišteje v `duplicates` in ne ustvari dvojnika.
+- `remaining` je število sporočil, ki po klicu še čakajo v vrsti.
+- Neveljavno sporočilo (ni JSON ali manjka polje) se shrani kot `level=UNKNOWN`, `service=unknown`, surovo besedilo v `message` (skrajšano) in se potrdi, da ne blokira vrste.
+
+Parametri `GET /logs/{datumOd}/{datumDo}`:
+
+| Parameter | Pravilo |
+|---|---|
+| `datumOd`, `datumDo` | `YYYY-MM-DD` (UTC), obe meji vključeni; `datumOd > datumDo` ali neveljaven datum → 422 `VALIDATION_ERROR` |
+| `correlationId`, `service`, `level` | neobvezni filtri (točno ujemanje) |
+| `limit` | privzeto 1000, največ 5000 |
+| `offset` | privzeto 0 |
+
+Razvrstitev: `timestamp`, nato `id`. `LogOut`: `id`, `messageId`, `timestamp`, `level`, `service`, `logger`, `method`, `url`, `correlationId`, `message`, `line`, `importedAt`.
+
+Gateway izpostavi isto kot `/api/v1/logs…` samo za vlogo `ADMIN` (načrtovano, #201).
+
+Primeri za zagovor (vrednost žetona vzemi iz `.env`, ne iz repozitorija):
+
+```bash
+export LOG_SERVICE_TOKEN=<vrednost iz .env>
+
+# prevzem zapisov iz RabbitMQ v bazo
+curl -s -X POST http://127.0.0.1:8090/logs -H "X-Service-Token: $LOG_SERVICE_TOKEN"
+
+# zapisi enega dne za eno korelacijo
+curl -s "http://127.0.0.1:8090/logs/2026-12-15/2026-12-15?correlationId=3f2a9c1e-7b1d-4e2a-9f10-5a6b7c8d9e0f&limit=100" -H "X-Service-Token: $LOG_SERVICE_TOKEN"
+
+# brisanje vseh zapisov (pričakovano 204)
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE http://127.0.0.1:8090/logs -H "X-Service-Token: $LOG_SERVICE_TOKEN"
+
+# brez žetona: 401 UNAUTHENTICATED
+curl -s http://127.0.0.1:8090/logs/2026-12-15/2026-12-15
+```
