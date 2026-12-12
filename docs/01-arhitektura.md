@@ -363,7 +363,7 @@ Kako sistem deluje. Izhodišče: [skupina_10.pdf](skupina_10.pdf). Kdo kaj dela:
 
 ```
 
-Pet storitev in gateway ima vsak svojo bazo PostgreSQL v svojem zabojniku in svoje migracije. Gateway v svoji bazi hrani samo račune operaterjev. Puščica je klic REST (sinhron ali prek outboxa, §3). Barve: modro Aleš, zeleno Nejc, oranžno Darko.
+Pet storitev, gateway in log-service ima vsak svojo bazo PostgreSQL v svojem zabojniku in svoje migracije. Gateway v svoji bazi hrani samo račune operaterjev, log-service pa dnevniške zapise ([03 §12](03-api-pogodbe.md#12-beleženje-in-log-service)). Puščica je klic REST (sinhron ali prek outboxa, §3); dnevniški zapisi potujejo prek RabbitMQ, ki ni poslovni posrednik. Barve: modro Aleš, zeleno Nejc, oranžno Darko.
 
 | Komponenta | Lastnik | Tehnologija | Skrbi za |
 |---|---|---|---|
@@ -375,6 +375,8 @@ Pet storitev in gateway ima vsak svojo bazo PostgreSQL v svojem zabojniku in svo
 | Gateway + Frontend API | Darko | Express | prijava in računi operaterjev, preverjanje identitete, usmerjanje, sestavljeni pogledi |
 | Web UI | Darko | React | javni zemljevid, operaterska plošča |
 | Simulator | Nejc | Python | emulira avtomate: meritve in prodaje |
+| RabbitMQ | Aleš | RabbitMQ 4 | prenos dnevniških zapisov (exchange `vending.logs`, vrsta `vending.logs.q`); brez poslovnih dogodkov |
+| Log-service | Nejc | FastAPI | prevzem zapisov iz RabbitMQ v lastno bazo, iskanje in brisanje (`/logs`, [03 §12](03-api-pogodbe.md#12-beleženje-in-log-service)) |
 
 ## 2. Načela
 
@@ -382,7 +384,7 @@ Pet storitev in gateway ima vsak svojo bazo PostgreSQL v svojem zabojniku in svo
 - Zunanji odjemalci (Web UI, simulator) dostopajo samo prek gatewaya; storitve in baze nimajo vrat na računalniku.
 - Na zahtevo druge storitve storitev odgovori iz svojih podatkov, brez nadaljnjih sinhronih klicev. Najdaljša veriga je gateway → storitev → storitev.
 - Preverjanje pred spremembo (umik avtomata, arhiviranje izdelka) ob nedosegljivi odvisnosti spremembo zavrne z 503.
-- Sales sporoča Inventory prek outboxa (trajen zapis v isti transakciji, delavec ga pošlje); posrednika sporočil ni.
+- Poslovni klici med komponentami ostanejo REST, sinhron ali prek outboxa (Sales → Inventory: trajen zapis v isti transakciji, delavec ga pošlje). RabbitMQ se uporablja samo za prenos dnevniških zapisov do log-service.
 - Nedosegljiv Monitoring ali SMTP nikoli ne razveljavi spremembe zaloge ali prodaje.
 - Poslovna pravila veljajo na strežniku, ne samo v brskalniku.
 - Poti: storitve `/v1/...`, gateway `/api/v1/...`.
@@ -665,7 +667,8 @@ Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minuta
 | Napake | `{code, message, traceId}`; kode v [03](03-api-pogodbe.md#2-napake) |
 | Metode HTTP | GET bere, POST ustvari ali sproži dejanje, PUT zamenja ali nastavi stanje, DELETE odstrani (logično, razen kjer [03](03-api-pogodbe.md) pove drugače) |
 | Idempotenca | prodaja po `saleId`, meritev po `measurementId`, polnitev po `refillId`, `LOW_STOCK` po `version` |
-| Sled | `X-Trace-Id` nastane na gatewayu in potuje med storitvami ter v dnevnike |
+| Sled | `X-Trace-Id` nastane na gatewayu in potuje med storitvami ter v dnevnike; je tudi `correlationId` dnevniškega zapisa |
+| Dnevnik | vsaka komponenta piše na stdout in pošilja zapise v RabbitMQ do log-service ([03 §12](03-api-pogodbe.md#12-beleženje-in-log-service)); zahteve se beležijo na INFO razen `/health` in `/openapi.json`; nikoli `Authorization`, JWT, `X-Service-Token`, `X-Machine-Key`, gesla, telesa zahtev, e-poštni naslovi ali poizvedba; nedosegljiv RabbitMQ zahteve ne zavrne in ne upočasni (zapisi se v pomnilniku omejijo in zavržejo, stdout ostane) |
 | Klici | vsak klic ima časovno omejitev; ponovijo se samo GET in idempotentni klici |
 | Baza | vsaka komponenta ima svojo; bazen povezav ima največ 10 povezav; tabele ustvarijo samo migracije komponente ob zagonu |
 | Konfiguracija | samo okolje: `.env` (vzorec `.env.example`); Compose vsakemu zabojniku poda samo njegove spremenljivke |
