@@ -20,16 +20,26 @@ test.describe("avtomati", () => {
     await page.getByLabel(/Zemljepisna širina/i).fill("46.55");
     await page.getByLabel(/Zemljepisna dolžina/i).fill("15.64");
     // en predal je že privzeto dodan (A1)
-    await page.getByRole("button", { name: /^Ustvari$/i }).click();
 
-    // Dialog prikaže ključ enkrat
+    // Počakamo na POST odziv, da ne tekmujemo z renderom dialoga po cold-start-u.
+    const [createResponse] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes("/api/v1/machines") && r.request().method() === "POST",
+        { timeout: 15_000 },
+      ),
+      page.getByRole("button", { name: /^Ustvari$/i }).click(),
+    ]);
+    expect(createResponse.status()).toBeLessThan(400);
+
+    // Dialog prikaže ključ enkrat; gumb iščemo zamejeno znotraj njega.
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(/Ključ/i);
-    await page.getByRole("button", { name: /Ključ sem shranil/i }).click();
+    await dialog.getByRole("button", { name: /Ključ sem shranil/i }).click();
 
-    // Nazaj na seznam: novi avtomat je viden
-    await expect(page.getByText(name)).toBeVisible();
+    // Dialog se zapre; nato se seznam osveži in prikaže nov avtomat.
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(name)).toBeVisible({ timeout: 10_000 });
   });
 
   test("ADMIN odpre pregled avtomata in dostopa do ključev", async ({ page }) => {
