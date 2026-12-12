@@ -24,6 +24,11 @@ node_modules/
 dist/
 coverage/
 
+# Playwright (E2E)
+playwright-report/
+test-results/
+frontend/playwright/.cache/
+
 # Sistem
 .DS_Store
 .idea/

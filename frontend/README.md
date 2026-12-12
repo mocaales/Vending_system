@@ -10,7 +10,8 @@ npm run dev       # razvojni strežnik na http://localhost:5173
 npm run build     # produkcijska gradnja v dist/
 npm run lint      # ESLint + Prettier preveritev
 npm run lint:fix  # samodejni popravki
-npm test          # Vitest testi
+npm test          # Vitest testi (enotski)
+npm run e2e       # Playwright E2E testi (potrebuje tekoč Compose; glej spodaj)
 npm run gen:types  # po spremembi katerega koli openapi.yaml
 ```
 
@@ -31,3 +32,31 @@ Tipi odjemalca v `src/api/generated/` so generirani iz `backend/*/openapi.yaml` 
 Prvi operater nastane iz `BOOTSTRAP_OPERATOR_EMAIL` in `BOOTSTRAP_OPERATOR_PASSWORD` v `.env`.
 Nadaljnje račune ustvari operater na zaslonu Operaterji.
 Lastno geslo se spremeni na zaslonu Moj račun; novi žeton takoj nadomesti prejšnjo sejo.
+
+## E2E testi (Playwright)
+
+End-to-end testi tečejo proti pravemu stacku (brez mocka). Prvi zagon:
+
+```bash
+# 1) zaženi stack in seed podatkov
+docker compose up -d
+python backend/seed.py
+
+# 2) namesti Playwright brskalnike (enkrat)
+cd frontend
+npm run e2e:install
+
+# 3) poženi teste
+npm run e2e        # terminal + HTML poročilo v playwright-report/
+npm run e2e:ui     # interaktivni UI
+```
+
+Env spremenljivke (testi delajo s privzetki, če `.env` ni posebej nastavljen):
+
+- `E2E_ADMIN_EMAIL` (privzeto `operater@vending.local` – enako `BOOTSTRAP_OPERATOR_EMAIL`)
+- `E2E_ADMIN_PASSWORD` (privzeto `admin-pass-1234`; postavi na pravo `BOOTSTRAP_OPERATOR_PASSWORD`)
+- `E2E_BASE_URL` (privzeto `http://localhost:5173`)
+
+Scenariji: prijava/odjava z napačnim geslom in potekom seje, javni zemljevid in iskanje izdelka, kreacija avtomata s ključem, nov izdelek, nastavitev predala + sled v Premikih, potrditev alarma (če obstaja), prenos CSV iz Poročil. Posnetki, video in trace se shranijo samo ob napakah (`test-results/`, `playwright-report/` – oba v `.gitignore`).
+
+CI opravilo za E2E v tem repu zaenkrat ni vključeno (gre proti polnemu Compose stacku, kar je težje postaviti v CI); poženi lokalno pred PR-om.

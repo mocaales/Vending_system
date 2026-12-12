@@ -11,5 +11,7 @@ export default defineConfig({
     setupFiles: ["./src/setupTests.ts"],
     // Mora biti večji od asyncUtilTimeout (5 s) v setupTests.ts, sicer test pade pred findBy.
     testTimeout: 15000,
+    // Playwright teste (e2e/) poganja `npm run e2e`, ne Vitest.
+    exclude: ["node_modules/**", "dist/**", "e2e/**"],
   },
 });
