@@ -191,3 +191,39 @@ def test_failed_scenario_is_named(monkeypatch, capsys):
     assert demo.main(["refill"], transport=httpx.MockTransport(gateway.handle)) == 1
 
     assert "FAIL refill: POST /api/v1/machines: expected 201, got 503" in capsys.readouterr().out
+
+
+def queue_message(service, correlation_id, line="x"):
+    body = {"service": service, "correlationId": correlation_id, "line": f"{service} {line}"}
+    return {"payload": json.dumps(body), "payload_encoding": "string"}
+
+
+def test_queue_lines_group_by_service_for_one_correlation_id():
+    messages = [
+        queue_message("gateway", "t1"),
+        queue_message("sales-service", "t1"),
+        queue_message("sales-service", "other"),
+        {"payload": "ni JSON", "payload_encoding": "string"},
+        queue_message("gateway", "t1", "drugo"),
+    ]
+
+    lines = demo.queue_lines(messages, "t1")
+
+    assert sorted(lines) == ["gateway", "sales-service"]
+    assert lines["gateway"] == ["gateway x", "gateway drugo"]
+
+
+def test_missing_services_are_named_for_the_demo_output():
+    lines = {"gateway": ["a"], "sales-service": ["b"]}
+
+    assert demo.missing_services(lines) == ["inventory-service", "product-service"]
+    assert demo.missing_services({}) == list(demo.LOG_SERVICES)
+
+
+def test_log_service_is_used_only_with_a_token_and_a_healthy_answer():
+    up = httpx.MockTransport(lambda request: httpx.Response(200, json={"status": "UP"}))
+    down = httpx.MockTransport(lambda request: httpx.Response(503))
+
+    assert demo.log_service_available("http://log", "tok", transport=up)
+    assert not demo.log_service_available("http://log", "", transport=up)
+    assert not demo.log_service_available("http://log", "tok", transport=down)

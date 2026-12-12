@@ -61,8 +61,8 @@ Napaka v eni komponenti opravilo ustavi z napako, ki našteje komponente, ki nis
 ## Lokalni zagon
 
 ```bash
-cp .env.example .env                          # izpolni gesla baz, JWT_SECRET (openssl rand -hex 32) in prvega operaterja
-docker compose up -d --build --wait           # 6 komponent, 6 baz, Mailpit, frontend
+cp .env.example .env                          # izpolni gesla baz, JWT_SECRET (openssl rand -hex 32), prvega operaterja in ključe RABBITMQ_*_PASSWORD, LOG_SERVICE_TOKEN, LOG_DB_PASSWORD
+docker compose up -d --build --wait           # 6 komponent, 6 baz, Mailpit, RabbitMQ, frontend
 pip install httpx pyyaml                      # enkrat, za skripte v backend/
 set -a; . ./.env; set +a                      # spremenljivke v lupino za skripte (potreben tudi JWT_SECRET)
 python backend/seed.py                        # začetni podatki prek gatewaya, ključi za simulator
@@ -78,7 +78,29 @@ Lokalno je privzeto HTTP. HTTPS prek TLS proxyja (Caddy, lokalna CA): `docker co
 | http://localhost:5173 | Web UI |
 | http://localhost:8080 | API Gateway |
 | http://localhost:8025 | Mailpit |
+| http://localhost:15672 | RabbitMQ management UI (prijava: `RABBITMQ_ADMIN_USER` in `RABBITMQ_ADMIN_PASSWORD` iz `.env`) |
 | https://localhost:5443 | Web UI prek HTTPS (profil `tls`) |
 | https://localhost:8443 | API Gateway prek HTTPS (profil `tls`) |
 
 Registracije ni; prvega operaterja ustvari gateway iz `BOOTSTRAP_OPERATOR_EMAIL` in `BOOTSTRAP_OPERATOR_PASSWORD`. Tabele ustvarijo migracije vsake komponente ob zagonu (Flyway pri Javi, Alembic pri Pythonu, node-pg-migrate pri gatewayu). Podrobnosti: [docs/01 §10](docs/01-arhitektura.md#10-zagon-v-dockerju).
+
+## Demonstracija
+
+Scenariji in koraki: [backend/README.md](backend/README.md#demo-scenariji). Za zagovor:
+
+```bash
+set -a; . ./.env; set +a
+python backend/demo_scenarios.py                 # varni nabor (9 scenarijev, tudi `logging`)
+python backend/demo_scenarios.py rabbit-down     # RabbitMQ ustavljen, prodaja in meritev še delata (gateway po popravku #213)
+```
+
+Beleženje (docs/03 §12): vsaka komponenta pošilja zapise prek RabbitMQ v vrsto `vending.logs.q`, v management UI (http://localhost:15672, Queues) se vidi število sporočil. Scenarij `logging` naredi prodajo z znanim `X-Trace-Id` in pokaže zapise gatewaya in storitev z istim correlation ID. Ko je log-service v Compose (#198), ga uporabi neposredno, sicer prebere vrsto prek RabbitMQ API.
+
+Klici log-service (na voljo po #198; žeton iz `.env`, ne iz repozitorija):
+
+```bash
+export LOG_SERVICE_TOKEN=<vrednost iz .env>
+curl -s -X POST http://127.0.0.1:8090/logs -H "X-Service-Token: $LOG_SERVICE_TOKEN"            # uvoz iz RabbitMQ v bazo
+curl -s "http://127.0.0.1:8090/logs/2026-12-15/2026-12-15?correlationId=<X-Trace-Id>" -H "X-Service-Token: $LOG_SERVICE_TOKEN"   # izpis po datumih
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE http://127.0.0.1:8090/logs -H "X-Service-Token: $LOG_SERVICE_TOKEN"        # brisanje (204)
+```
