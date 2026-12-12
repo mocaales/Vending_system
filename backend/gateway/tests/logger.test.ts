@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { EventEmitter } from "node:events";
 import { _internals, emit } from "../src/core/logger";
 import { runInTrace } from "../src/core/traceStore";
 import { _reset, _setAmqpConnect, publishLog, _state } from "../src/core/logPublisher";
@@ -74,6 +75,66 @@ describe("logPublisher resilience", () => {
       });
     }
     expect(_state.buffer.length).toBe(10_000);
+  });
+
+  it("absorbs an 'error' event on the AMQP connection and reconnects (#213)", async () => {
+    process.env.LOG_AMQP_ENABLED = "true";
+    _reset();
+
+    // Lažna povezava in kanal kot EventEmitter-ja.
+    const makeChannel = () => {
+      const ch = new EventEmitter() as EventEmitter & {
+        assertExchange: (name: string, type: string, opts: object) => Promise<void>;
+        publish: (...args: unknown[]) => boolean;
+      };
+      ch.assertExchange = async () => {};
+      ch.publish = () => true;
+      return ch;
+    };
+    let connectCalls = 0;
+    const makeModel = () => {
+      const m = new EventEmitter() as EventEmitter & { createChannel: () => Promise<unknown> };
+      m.createChannel = async () => makeChannel();
+      return m;
+    };
+    _setAmqpConnect(async () => {
+      connectCalls++;
+      return makeModel() as never;
+    });
+
+    // Sprožimo reconnect (prvi publishLog ga pokliče interno).
+    publishLog({
+      timestamp: "t",
+      level: "INFO",
+      service: "gateway",
+      logger: "l",
+      method: null,
+      url: null,
+      correlationId: null,
+      message: "m",
+      line: "m",
+    });
+
+    // Čakamo (ne na state.channel, ampak na connectCalls), ker po flush-u
+    // publisher lahko sprozi nov reconnect iz close-eventa; to je OK.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(connectCalls).toBeGreaterThanOrEqual(1);
+    expect(_state.model).not.toBeNull();
+
+    // Kritični del: emit('error') na povezavi NE sme vreci (preden smo dodali
+    // model.on('error', ...), bi ta emit podrl Node proces pri EventEmitter-u).
+    expect(() => {
+      (_state.model as unknown as EventEmitter).emit("error", new Error("ECONNRESET"));
+    }).not.toThrow();
+    expect(_state.channel).toBeNull();
+
+    // close dogodek na povezavi prav tako ne sme vreči in sproži nov reconnect.
+    const before = connectCalls;
+    expect(() => {
+      (_state.model as unknown as EventEmitter).emit("close");
+    }).not.toThrow();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(connectCalls).toBeGreaterThan(before);
   });
 
   it("is a no-op when LOG_AMQP_ENABLED is false", () => {
