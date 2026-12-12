@@ -13,7 +13,7 @@ test.describe("prijava / odjava", () => {
     await page.goto("/login");
     await page.getByLabel(/E-?naslov/i).fill(ADMIN_EMAIL);
     await page.getByLabel(/Geslo/i).fill("WRONG-password-12345");
-    await page.getByRole("button", { name: /Prijavi/i }).click();
+    await page.getByRole("button", { name: /Prijav/i }).click();
     await expect(page.getByRole("alert")).toContainText(/geslo|Preveč|prijav/i);
     // Ostanemo na /login.
     await expect(page).toHaveURL(/\/login/);
@@ -38,7 +38,7 @@ test.describe("prijava / odjava", () => {
     await page.goto("/login");
     await page.getByLabel(/E-?naslov/i).fill("ni-mail");
     await page.getByLabel(/Geslo/i).fill("neki-neki-12");
-    await page.getByRole("button", { name: /Prijavi/i }).click();
+    await page.getByRole("button", { name: /Prijav/i }).click();
     // Pri HTML5 validaciji URL ostane /login.
     await expect(page).toHaveURL(/\/login/);
   });
