@@ -2,6 +2,7 @@ package si.vending.monitoring.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetup;
 import jakarta.mail.Address;
@@ -24,6 +25,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import si.vending.monitoring.alarm.EscalationJob;
 import si.vending.monitoring.alert.support.AlertApiTest;
+import si.vending.monitoring.core.support.LogCapture;
 
 /**
  * #147: an unacknowledged alarm older than the machine's {@code escalationMinutes} gets exactly one
@@ -221,6 +223,24 @@ class EscalationTest extends AlertApiTest {
         null,
         null);
     assertThat(job.escalateDue()).isZero();
+  }
+
+  @Test
+  void jobLogWithoutARequestHasAFreshCorrelationAndClearsIt() {
+    escalateAfter("30");
+    String id = alertOpenedMinutesAgo(40);
+    try (LogCapture log = new LogCapture()) {
+      job.run();
+
+      java.util.List<ILoggingEvent> mine = log.from("EscalationJob");
+      assertThat(mine).anyMatch(e -> e.getFormattedMessage().contains(id));
+      for (ILoggingEvent e : mine) {
+        String correlation = e.getMDCPropertyMap().get("traceId");
+        assertThat(java.util.UUID.fromString(correlation)).isNotNull();
+        assertThat(LogCapture.line(e)).contains(" - Correlation: " + correlation + " [");
+      }
+      assertThat(org.slf4j.MDC.get("traceId")).isNull();
+    }
   }
 
   @Test

@@ -38,8 +38,8 @@ springdoc:
     enabled: false
 
 logging:
-  pattern:
-    level: "%5p [%X{traceId:-}]"
+  level:
+    root: ${LOG_LEVEL:INFO}
 
 product-client:
   base-url: ${PRODUCT_URL:http://product-service:8000}

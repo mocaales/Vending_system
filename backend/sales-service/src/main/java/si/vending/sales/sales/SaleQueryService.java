@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,8 @@ import si.vending.sales.sales.SaleQueryRepository.Filter;
 /** Reads of stored sales (list, one sale, statistics). Never calls Product or Inventory. */
 @Service
 public class SaleQueryService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(SaleQueryService.class);
 
   private final SaleQueryRepository queries;
   private final SaleRepository sales;
@@ -66,6 +70,13 @@ public class SaleQueryService {
             Instant.now().truncatedTo(ChronoUnit.MICROS),
             operatorId);
     Sale sale = sales.findById(saleId).orElseThrow(() -> notFound());
+    if (updated == 1) {
+      LOG.info(
+          "Sale {} reconciliation resolved as {} by operator {}",
+          saleId,
+          in.resolution(),
+          operatorId);
+    }
     if (updated == 1 || (sale.resolution() == in.resolution() && in.note().equals(sale.note()))) {
       return SaleOut.of(sale);
     }

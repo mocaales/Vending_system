@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,8 @@ import si.vending.sales.sales.SaleDtos.Totals;
  */
 @Service
 public class ClosingService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(ClosingService.class);
 
   private final ClosingRepository closings;
 
@@ -55,6 +59,7 @@ public class ClosingService {
           "A closing for this date and machine already exists.");
     }
     closings.insertTotals(id, snapshot.totals());
+    LOG.info("Closing {} created (machine {}, date {})", id, in.machineId(), date);
     return out(closings.find(id).orElseThrow(), snapshot.totals());
   }
 
@@ -111,6 +116,7 @@ public class ClosingService {
     closings.insertTotals(id, snapshot.totals());
     Instant now = now();
     if (confirm) {
+      LOG.info("Closing {} confirmed by operator {}", id, operatorId);
       closings.confirm(id, note, snapshot.openReconciliations(), operatorId, now);
     } else {
       closings.updateDraft(id, note, snapshot.openReconciliations(), now);

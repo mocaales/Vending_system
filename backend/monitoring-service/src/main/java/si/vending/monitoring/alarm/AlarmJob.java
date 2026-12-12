@@ -4,12 +4,11 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import si.vending.logging.Correlation;
 import si.vending.monitoring.core.DependencyUnavailableException;
-import si.vending.monitoring.core.TraceIdFilter;
 import si.vending.monitoring.measurement.MachineClient;
 
 /**
@@ -34,11 +33,8 @@ public class AlarmJob {
       fixedDelayString = "${monitoring.jobs.interval:PT30S}",
       initialDelayString = "${monitoring.jobs.initial-delay:PT30S}")
   public void run() {
-    MDC.put(TraceIdFilter.MDC_KEY, UUID.randomUUID().toString());
-    try {
+    try (Correlation pass = Correlation.open(null)) {
       evaluateAll();
-    } finally {
-      MDC.remove(TraceIdFilter.MDC_KEY);
     }
   }
 

@@ -9,18 +9,16 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import si.vending.logging.Correlation;
 import si.vending.monitoring.alert.AlertDtos.AlertOut;
 import si.vending.monitoring.alert.AlertRepository;
-import si.vending.monitoring.core.TraceIdFilter;
 import si.vending.monitoring.notification.NotificationComposer.Mail;
 import si.vending.monitoring.notification.NotificationOutbox.Claimed;
 
@@ -104,13 +102,10 @@ public class NotificationWorker {
       fixedDelayString = "${notification.interval:PT10S}",
       initialDelayString = "${notification.initial-delay:PT15S}")
   public void run() {
-    MDC.put(TraceIdFilter.MDC_KEY, UUID.randomUUID().toString());
-    try {
+    try (Correlation pass = Correlation.open(null)) {
       processDue();
     } catch (RuntimeException e) {
       LOG.warn("Notification pass failed: error={}", e.getClass().getSimpleName());
-    } finally {
-      MDC.remove(TraceIdFilter.MDC_KEY);
     }
   }
 
@@ -119,7 +114,8 @@ public class NotificationWorker {
     Instant now = now();
     List<Claimed> due = outbox.claimDue(now, now.plus(LEASE), BATCH);
     for (Claimed row : due) {
-      try {
+      // the log lines of a row carry the trace id of the request that opened the alarm
+      try (Correlation scope = Correlation.open(row.traceId())) {
         // the lease may have run out during earlier rows: another instance owns the row now
         if (now().isAfter(row.leaseUntil())) {
           continue;
@@ -157,6 +153,12 @@ public class NotificationWorker {
       helper.setText(mail.body(), false);
       mailSender.send(message);
       outbox.markSent(row, now());
+      LOG.info(
+          "E-mail {} sent (alert {}, kind {}, attempt {})",
+          row.id(),
+          row.alertId(),
+          row.kind(),
+          row.attempts() + 1);
     } catch (RuntimeException | jakarta.mail.MessagingException e) {
       fail(row, e);
     }
@@ -172,12 +174,21 @@ public class NotificationWorker {
       code = code.substring(0, 100);
     }
     // error class only: SMTP messages can contain addresses
-    LOG.warn(
-        "Notification attempt failed: notification={} attempt={} error={} final={}",
-        row.id(),
-        attempt,
-        code,
-        last);
+    if (last) {
+      LOG.error(
+          "E-mail {} abandoned after {} attempts (alert {}) code={}",
+          row.id(),
+          attempt,
+          row.alertId(),
+          code);
+    } else {
+      LOG.warn(
+          "E-mail {} attempt {} failed, will retry (alert {}) code={}",
+          row.id(),
+          attempt,
+          row.alertId(),
+          code);
+    }
     outbox.markFailedAttempt(row, next, now, code);
   }
 

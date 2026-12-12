@@ -20,6 +20,8 @@ public class TraceIdFilter extends OncePerRequestFilter {
 
   public static final String HEADER = "X-Trace-Id";
   public static final String MDC_KEY = "traceId";
+  public static final String MDC_METHOD = "method";
+  public static final String MDC_URL = "url";
   private static final Pattern VALID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
   @Override
@@ -36,11 +38,25 @@ public class TraceIdFilter extends OncePerRequestFilter {
       traceId = UUID.randomUUID().toString();
     }
     MDC.put(MDC_KEY, traceId);
+    MDC.put(MDC_METHOD, request.getMethod());
+    MDC.put(MDC_URL, requestUrl(request));
     response.setHeader(HEADER, traceId);
     try {
       chain.doFilter(request, response);
     } finally {
       MDC.remove(MDC_KEY);
+      MDC.remove(MDC_METHOD);
+      MDC.remove(MDC_URL);
     }
+  }
+
+  /** scheme://host:port/path, never the query string (it may carry personal data). */
+  private static String requestUrl(HttpServletRequest request) {
+    return request.getScheme()
+        + "://"
+        + request.getServerName()
+        + ":"
+        + request.getServerPort()
+        + request.getRequestURI();
   }
 }

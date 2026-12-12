@@ -8,12 +8,11 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import si.vending.monitoring.core.TraceIdFilter;
+import si.vending.logging.Correlation;
 import si.vending.monitoring.notification.NotificationOutbox;
 
 /**
@@ -45,13 +44,10 @@ public class EscalationJob {
       fixedDelayString = "${monitoring.escalation.interval:PT30S}",
       initialDelayString = "${monitoring.escalation.initial-delay:PT30S}")
   public void run() {
-    MDC.put(TraceIdFilter.MDC_KEY, UUID.randomUUID().toString());
-    try {
+    try (Correlation pass = Correlation.open(null)) {
       escalateDue();
     } catch (RuntimeException e) {
       LOG.warn("Escalation pass failed: error={}", e.getClass().getSimpleName());
-    } finally {
-      MDC.remove(TraceIdFilter.MDC_KEY);
     }
   }
 
@@ -76,12 +72,15 @@ public class EscalationJob {
                   .param("batch", BATCH)
                   .query(UUID.class)
                   .list();
-          ids.forEach(id -> outbox.enqueueEscalation(id, now));
+          ids.forEach(id -> {
+            outbox.enqueueEscalation(id, now);
+            LOG.info("Alert {} escalated (not acknowledged in time)", id);
+          });
           return ids.size();
         });
     int count = escalated == null ? 0 : escalated;
     if (count > 0) {
-      LOG.info("Escalated {} unacknowledged alarms", count);
+      LOG.debug("Escalated {} unacknowledged alarms", count);
     }
     return count;
   }

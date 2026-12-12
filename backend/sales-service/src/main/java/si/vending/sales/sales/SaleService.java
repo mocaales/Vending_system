@@ -5,6 +5,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,8 @@ import si.vending.sales.sales.SaleDtos.SaleOut;
  */
 @Service
 public class SaleService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(SaleService.class);
 
   private static final Duration MAX_FUTURE = Duration.ofMinutes(5);
 
@@ -91,6 +95,12 @@ public class SaleService {
         });
     Sale stored = repository.findById(event.saleId()).orElseThrow();
     if (inserted != null && inserted == 1) {
+      LOG.info(
+          "Sale {} accepted (machine {}, slot {}, product {})",
+          event.saleId(),
+          event.machineId(),
+          event.slotId(),
+          event.productId());
       return new Recorded(SaleOut.of(stored), true);
     }
     return replay(stored, event); // another request stored the same saleId first
@@ -113,6 +123,7 @@ public class SaleService {
           "SALE_ID_CONFLICT",
           "A sale with this saleId already exists with different content.");
     }
+    LOG.info("Sale {} duplicate, idempotent replay", stored.saleId());
     return new Recorded(SaleOut.of(stored), false);
   }
 

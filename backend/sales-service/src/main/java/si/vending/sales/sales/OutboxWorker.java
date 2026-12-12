@@ -3,11 +3,11 @@ package si.vending.sales.sales;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import si.vending.logging.Correlation;
 import si.vending.sales.sales.InventoryDecreaseClient.Outcome;
 import si.vending.sales.sales.OutboxRepository.Claimed;
 
@@ -50,6 +50,12 @@ public class OutboxWorker {
   }
 
   public void runOnce() {
+    try (Correlation pass = Correlation.open(null)) {
+      runPass();
+    }
+  }
+
+  private void runPass() {
     List<Claimed> claimed =
         tx.execute(s -> outbox.claimDue(properties.batchSize(), properties.lease().toMillis()));
     if (claimed == null) {
@@ -58,11 +64,14 @@ public class OutboxWorker {
     for (int i = 0; i < claimed.size(); i++) {
       Claimed entry = claimed.get(i);
       boolean unreachable;
-      try {
-        unreachable = deliver(entry);
-      } catch (RuntimeException e) {
-        retryLater(entry, e.getClass().getSimpleName());
-        unreachable = false;
+      // the log lines of one entry carry the trace id of the request that accepted the sale
+      try (Correlation scope = Correlation.open(entry.traceId())) {
+        try {
+          unreachable = deliver(entry, scope.id());
+        } catch (RuntimeException e) {
+          retryLater(entry, e.getClass().getSimpleName());
+          unreachable = false;
+        }
       }
       if (unreachable) {
         releaseRest(claimed.subList(i + 1, claimed.size()));
@@ -72,15 +81,32 @@ public class OutboxWorker {
   }
 
   /** One delivery and its result; true when Inventory was not reachable. */
-  private boolean deliver(Claimed entry) {
-    String traceId = entry.traceId() != null ? entry.traceId() : UUID.randomUUID().toString();
+  private boolean deliver(Claimed entry, String traceId) {
+    long started = System.nanoTime();
     Outcome outcome = inventory.decrease(entry, traceId);
+    long millis = (System.nanoTime() - started) / 1_000_000;
     switch (outcome) {
-      case Outcome.Answered a ->
-          tx.executeWithoutResult(s -> outbox.complete(entry.saleId(), a.state(), a.reason()));
-      case Outcome.Rejected r ->
-          tx.executeWithoutResult(
-              s -> outbox.complete(entry.saleId(), "NEEDS_RECONCILIATION", null));
+      case Outcome.Answered a -> {
+        tx.executeWithoutResult(s -> outbox.complete(entry.saleId(), a.state(), a.reason()));
+        if ("APPLIED".equals(a.state())) {
+          LOG.info("Inventory decrease for sale {} sent: APPLIED ({} ms)", entry.saleId(), millis);
+        } else {
+          LOG.warn(
+              "Inventory decrease for sale {} needs reconciliation: NEEDS_RECONCILIATION"
+                  + " reason={} ({} ms)",
+              entry.saleId(),
+              a.reason(),
+              millis);
+        }
+      }
+      case Outcome.Rejected r -> {
+        tx.executeWithoutResult(s -> outbox.complete(entry.saleId(), "NEEDS_RECONCILIATION", null));
+        LOG.warn(
+            "Inventory refused the decrease for sale {}: NEEDS_RECONCILIATION"
+                + " code=INVENTORY_REJECTED ({} ms)",
+            entry.saleId(),
+            millis);
+      }
       case Outcome.Unreadable u -> retryLater(entry, u.detail());
       case Outcome.Retry r -> retryLater(entry, r.detail());
     }
@@ -99,7 +125,8 @@ public class OutboxWorker {
       int n = failures == null ? 0 : failures;
       if (n == properties.alertAttempts()) {
         LOG.error(
-            "Inventory decrease for sale {} still failing after {} attempts ({})",
+            "Inventory decrease for sale {} still failing after {} attempts ({})"
+                + " code=OUTBOX_DELIVERY_FAILING",
             entry.saleId(),
             n,
             detail);

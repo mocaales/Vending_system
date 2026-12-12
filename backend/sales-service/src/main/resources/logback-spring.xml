@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <!-- Contract: docs/03 section 12. Same file in machine, monitoring and sales service. -->
+  <springProperty scope="context" name="SERVICE" source="spring.application.name" defaultValue="app"/>
+  <springProperty scope="context" name="LOG_AMQP_ENABLED" source="log.amqp.enabled" defaultValue="false"/>
+  <springProperty scope="context" name="RABBITMQ_HOST" source="rabbitmq.host" defaultValue=""/>
+  <springProperty scope="context" name="RABBITMQ_PORT" source="rabbitmq.port" defaultValue="5672"/>
+  <springProperty scope="context" name="RABBITMQ_LOG_USER" source="rabbitmq.log.user" defaultValue=""/>
+  <springProperty scope="context" name="RABBITMQ_LOG_PASSWORD" source="rabbitmq.log.password" defaultValue=""/>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+      <layout class="si.vending.logging.ContractLineLayout">
+        <service>${SERVICE}</service>
+      </layout>
+    </encoder>
+  </appender>
+
+  <appender name="AMQP" class="si.vending.logging.AmqpLogAppender">
+    <enabled>${LOG_AMQP_ENABLED}</enabled>
+    <host>${RABBITMQ_HOST}</host>
+    <port>${RABBITMQ_PORT}</port>
+    <user>${RABBITMQ_LOG_USER}</user>
+    <password>${RABBITMQ_LOG_PASSWORD}</password>
+    <service>${SERVICE}</service>
+    <exchange>vending.logs</exchange>
+    <queueSize>10000</queueSize>
+  </appender>
+
+  <!-- The broker client must not log its own reconnect trouble into the AMQP queue. -->
+  <logger name="org.springframework.amqp" additivity="false">
+    <appender-ref ref="CONSOLE"/>
+  </logger>
+  <logger name="com.rabbitmq" additivity="false">
+    <appender-ref ref="CONSOLE"/>
+  </logger>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+    <appender-ref ref="AMQP"/>
+  </root>
+</configuration>

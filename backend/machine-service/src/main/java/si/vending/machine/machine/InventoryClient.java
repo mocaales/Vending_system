@@ -8,11 +8,13 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import si.vending.machine.core.DependencyUnavailableException;
 import si.vending.machine.core.TraceIdFilter;
 
@@ -61,7 +63,7 @@ public class InventoryClient {
     try {
       int offset = 0;
       for (int pageNo = 0; pageNo < MAX_PAGES; pageNo++) {
-        StockPage page = fetch(machineId, offset);
+        StockPage page = timedFetch(machineId, offset);
         if (page == null || page.items() == null) {
           throw new DependencyUnavailableException("Inventory returned an unreadable answer.");
         }
@@ -79,12 +81,38 @@ public class InventoryClient {
     } catch (HttpClientErrorException.NotFound e) {
       return false; // Inventory knows no stock for this machine
     } catch (RestClientException e) {
-      LOG.warn("Inventory call failed: {}", e.getMessage());
+      // class only: the message of a failed call can contain the response body
+      LOG.warn(
+          "Inventory call for machine {} failed: code=INVENTORY_UNAVAILABLE error={}",
+          machineId,
+          e instanceof RestClientResponseException r
+              ? "HTTP " + r.getStatusCode().value()
+              : e.getClass().getSimpleName());
       throw new DependencyUnavailableException("Inventory is not reachable.");
     }
   }
 
-  private StockPage fetch(UUID machineId, int offset) {
+  /** One Inventory call with its target, status and duration in the log (never the body). */
+  private StockPage timedFetch(UUID machineId, int offset) {
+    long started = System.nanoTime();
+    String status = "error";
+    try {
+      ResponseEntity<StockPage> response = fetch(machineId, offset);
+      status = String.valueOf(response.getStatusCode().value());
+      return response.getBody();
+    } catch (RestClientResponseException e) {
+      status = String.valueOf(e.getStatusCode().value());
+      throw e;
+    } finally {
+      LOG.info(
+          "Inventory GET /v1/inventory/{} -> {} ({} ms)",
+          machineId,
+          status,
+          (System.nanoTime() - started) / 1_000_000);
+    }
+  }
+
+  private ResponseEntity<StockPage> fetch(UUID machineId, int offset) {
     return client
         .get()
         .uri("/v1/inventory/{id}?limit={limit}&offset={offset}", machineId, PAGE_SIZE, offset)
@@ -98,6 +126,6 @@ public class InventoryClient {
           }
         })
         .retrieve()
-        .body(StockPage.class);
+        .toEntity(StockPage.class);
   }
 }

@@ -4,6 +4,9 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -16,7 +19,10 @@ import org.springframework.stereotype.Component;
 public class NotificationOutbox {
 
   /** A claimed row: the alert to announce and how many attempts were already made. */
-  public record Claimed(UUID id, UUID alertId, String kind, int attempts, Instant leaseUntil) {}
+  public record Claimed(
+      UUID id, UUID alertId, String kind, int attempts, Instant leaseUntil, String traceId) {}
+
+  private static final Logger LOG = LoggerFactory.getLogger(NotificationOutbox.class);
 
   private final JdbcClient jdbc;
 
@@ -40,13 +46,16 @@ public class NotificationOutbox {
   private void insert(UUID alertId, String kind, Instant now) {
     jdbc.sql(
             "INSERT INTO notification (id, alert_id, kind, status, attempts, next_attempt_at,"
-                + " created_at) VALUES (:id, :alert, :kind, 'PENDING', 0, :now, :now)"
+                + " created_at, trace_id) VALUES (:id, :alert, :kind, 'PENDING', 0, :now, :now,"
+                + " :trace)"
                 + " ON CONFLICT (alert_id, kind) DO NOTHING")
         .param("id", UUID.randomUUID())
         .param("alert", alertId)
         .param("kind", kind)
         .param("now", Timestamp.from(now))
+        .param("trace", MDC.get("traceId"))
         .update();
+    LOG.info("E-mail queued for alert {} (kind {})", alertId, kind);
   }
 
   /**
@@ -58,7 +67,7 @@ public class NotificationOutbox {
                 + " SELECT id FROM notification WHERE status = 'PENDING' AND next_attempt_at <= :now"
                 + " AND (lease_until IS NULL OR lease_until < :now)"
                 + " ORDER BY next_attempt_at, id LIMIT :limit FOR UPDATE SKIP LOCKED)"
-                + " RETURNING id, alert_id, kind, attempts, lease_until")
+                + " RETURNING id, alert_id, kind, attempts, lease_until, trace_id")
         .param("lease", Timestamp.from(leaseUntil))
         .param("now", Timestamp.from(now))
         .param("limit", limit)
@@ -68,7 +77,8 @@ public class NotificationOutbox {
                 rs.getObject("alert_id", UUID.class),
                 rs.getString("kind"),
                 rs.getInt("attempts"),
-                rs.getTimestamp("lease_until").toInstant()))
+                rs.getTimestamp("lease_until").toInstant(),
+                rs.getString("trace_id")))
         .list();
   }
 
