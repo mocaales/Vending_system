@@ -2,6 +2,8 @@ package si.vending.monitoring.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetup;
 import com.sun.net.httpserver.HttpServer;
@@ -25,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import si.vending.monitoring.alert.support.AlertApiTest;
+import si.vending.monitoring.core.support.LogCapture;
 
 /**
  * #38: the e-mail outbox. A newly opened alarm (any type) writes one {@code notification} row in
@@ -263,7 +266,12 @@ class NotificationOutboxTest extends AlertApiTest {
             .orElseThrow();
     NotificationOutbox.Claimed stale =
         new NotificationOutbox.Claimed(
-            row.id(), row.alertId(), row.kind(), row.attempts(), row.leaseUntil().minusSeconds(60));
+            row.id(),
+            row.alertId(),
+            row.kind(),
+            row.attempts(),
+            row.leaseUntil().minusSeconds(60),
+            null);
     outbox.markSent(stale, now);
     assertThat(notification()).containsEntry("status", "PENDING").containsEntry("attempts", 0);
     outbox.markSent(row, now);
@@ -284,6 +292,84 @@ class NotificationOutboxTest extends AlertApiTest {
     // after the lease expired another worker may take it over
     Instant later = now.plusSeconds(300);
     assertThat(outbox.claimDue(later, later.plusSeconds(120), 100)).isNotEmpty();
+  }
+
+  private void openTemperatureAlarmWithTrace(String trace) {
+    Instant t = ago(java.time.Duration.ofMinutes(5));
+    for (int i = 0; i < 2; i++) {
+      String[] headers = java.util.Arrays.copyOf(device(machine), 6);
+      headers[4] = "X-Trace-Id";
+      headers[5] = trace;
+      assertThat(
+              post(
+                      "/v1/measurements",
+                      json(
+                          UUID.randomUUID().toString(),
+                          machine,
+                          t.plusSeconds(10L * i),
+                          "9.5",
+                          "CLOSED"),
+                      headers)
+                  .status())
+          .isEqualTo(201);
+    }
+  }
+
+  @Test
+  void mailLogCarriesTheTraceIdOfTheRequestThatOpenedTheAlarm() {
+    try (LogCapture log = new LogCapture()) {
+      openTemperatureAlarmWithTrace("xyz");
+      assertThat(log.from("AlarmRules", "AlertService", "NotificationOutbox"))
+          .anyMatch(e -> e.getLevel() == Level.INFO && e.getFormattedMessage().contains("opened"));
+
+      worker.processDue();
+
+      List<ILoggingEvent> sent =
+          log.from("NotificationWorker").stream()
+              .filter(e -> e.getFormattedMessage().contains("sent"))
+              .toList();
+      assertThat(sent).hasSize(1);
+      assertThat(sent.get(0).getLevel()).isEqualTo(Level.INFO);
+      assertThat(LogCapture.line(sent.get(0))).contains(" INFO - Correlation: xyz [");
+      assertThat(sent.get(0).getMDCPropertyMap()).doesNotContainKeys("method", "url");
+      assertThat(org.slf4j.MDC.get("traceId")).isNull();
+      for (ILoggingEvent e : log.from("NotificationWorker", "NotificationOutbox", "AlarmRules")) {
+        assertThat(LogCapture.line(e))
+            .doesNotContain("@", GATEWAY_TOKEN, MONITORING_TOKEN, "Mleko", "ops");
+      }
+    }
+  }
+
+  @Test
+  void retryIsWarnAndAbandonedIsErrorWithCode() {
+    openTemperatureAlarmWithTrace("retry-9");
+    SMTP.stop();
+    try (LogCapture log = new LogCapture()) {
+      for (int i = 0; i < 3; i++) {
+        makeDue();
+        worker.processDue();
+      }
+      List<ILoggingEvent> mine = log.from("NotificationWorker");
+      assertThat(mine).anyMatch(e -> e.getLevel() == Level.WARN);
+      assertThat(mine)
+          .anyMatch(e -> e.getLevel() == Level.ERROR && e.getFormattedMessage().contains("code="));
+      assertThat(mine).allMatch(e -> e.getThrowableProxy() == null);
+      assertThat(mine).allMatch(e -> LogCapture.line(e).contains("Correlation: retry-9"));
+    }
+  }
+
+  @Test
+  void rejectedMeasurementIsAWarning() {
+    try (LogCapture log = new LogCapture()) {
+      var response =
+          postMeasurement(
+              machine, UUID.randomUUID().toString(), ahead(java.time.Duration.ofHours(2)), "5.0");
+      assertThat(response.status()).isEqualTo(422);
+      assertThat(log.from("MeasurementService"))
+          .anyMatch(e ->
+              e.getLevel() == Level.WARN
+                  && e.getFormattedMessage().contains("TIMESTAMP_OUT_OF_RANGE"));
+    }
   }
 
   private void makeDue() {

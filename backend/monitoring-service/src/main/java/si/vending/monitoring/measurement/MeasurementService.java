@@ -62,6 +62,7 @@ public class MeasurementService {
   public Ingested ingest(MeasurementIn in, UUID headerMachineId) {
     UUID machineId = UUID.fromString(in.machineId());
     if (!machineId.equals(headerMachineId)) {
+      rejected(headerMachineId, "MACHINE_KEY_MISMATCH");
       throw new ApiException(
           HttpStatus.FORBIDDEN,
           "MACHINE_KEY_MISMATCH",
@@ -71,12 +72,14 @@ public class MeasurementService {
     Instant observedAt = parseInstant(in.observedAt());
     requireNotTooEarly("observedAt", observedAt);
     if (observedAt.isAfter(now.plus(MAX_FUTURE))) {
+      rejected(headerMachineId, "TIMESTAMP_OUT_OF_RANGE");
       throw new ApiException(
           HttpStatus.UNPROCESSABLE_ENTITY,
           "TIMESTAMP_OUT_OF_RANGE",
           "observedAt is more than 5 minutes in the future.");
     }
     if (!machines.exists(machineId)) {
+      rejected(headerMachineId, "REFERENCE_NOT_FOUND");
       throw new ApiException(
           HttpStatus.UNPROCESSABLE_ENTITY, "REFERENCE_NOT_FOUND", "The machine does not exist.");
     }
@@ -99,12 +102,18 @@ public class MeasurementService {
             .findById(candidate.measurementId())
             .orElseThrow(() -> new IllegalStateException("measurement vanished after conflict"));
     if (!sameContent(stored, candidate)) {
+      rejected(headerMachineId, "MEASUREMENT_ID_CONFLICT");
       throw new ApiException(
           HttpStatus.CONFLICT,
           "MEASUREMENT_ID_CONFLICT",
           "This measurementId was already stored with different content.");
     }
     return new Ingested(stored, false);
+  }
+
+  /** One WARN line per rejected measurement: the machine and the error code, never the body. */
+  private static void rejected(UUID machineId, String code) {
+    LOG.warn("Measurement rejected: machine={} code={}", machineId, code);
   }
 
   /**

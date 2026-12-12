@@ -49,8 +49,8 @@ springdoc:
     enabled: false
 
 logging:
-  pattern:
-    level: "%5p [%X{traceId:-}]"
+  level:
+    root: ${LOG_LEVEL:INFO}
 
 monitoring:
   jobs:

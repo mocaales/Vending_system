@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -31,6 +33,8 @@ import si.vending.machine.machine.MachineDtos.MachineUpdate;
 
 @Service
 public class MachineService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(MachineService.class);
 
   private final MachineRepository machines;
   private final MachineKeyRepository keys;
@@ -98,6 +102,7 @@ public class MachineService {
             null,
             now);
     keys.save(key);
+    LOG.info("Machine {} created, key {} issued", machine.id(), key.id());
     return MachineCreated.of(MachineOut.of(machine), secret, key.id());
   }
 
@@ -203,6 +208,7 @@ public class MachineService {
           "Use DELETE /v1/machines/{id} to retire a machine.");
     }
     if (machine.status() != target) {
+      LOG.info("Machine {} status {} -> {}", id, machine.status(), target);
       machine.changeStatus(target, now);
     }
     if (target == MachineStatus.SERVICE) {
@@ -238,6 +244,7 @@ public class MachineService {
       Instant now = now();
       machine.changeStatus(MachineStatus.RETIRED, now);
       keys.revokeAll(id, now);
+      LOG.info("Machine {} retired, keys revoked", id);
     });
   }
 
@@ -266,6 +273,7 @@ public class MachineService {
             in == null ? null : in.label(),
             now());
     keys.save(key);
+    LOG.info("Key {} issued for machine {}", key.id(), machineId);
     return KeyCreated.of(key, secret);
   }
 
@@ -287,7 +295,11 @@ public class MachineService {
         keys.findByIdAndMachineId(keyId, machineId)
             .orElseThrow(
                 () -> new ApiException(HttpStatus.NOT_FOUND, "KEY_NOT_FOUND", "Key not found."));
+    boolean wasActive = key.status() == KeyStatus.ACTIVE;
     key.revoke(now());
+    if (wasActive) {
+      LOG.info("Key {} revoked for machine {}", keyId, machineId);
+    }
   }
 
   /** Resolves an active key of a non-retired machine; every failure looks the same. */

@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -30,6 +32,8 @@ import tools.jackson.databind.JsonNode;
 
 @Service
 public class AlertService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(AlertService.class);
 
   static final int MAX_SLOTS = 100;
   static final int MAX_SLOT_CODE = 8;
@@ -98,6 +102,8 @@ public class AlertService {
         return new ReportResult("NO_CHANGE", null);
       }
       repository.resolveAuto(active.get(), now);
+      LOG.info(
+          "Alert {} resolved automatically (machine {}, type {})", active.get(), machineId, type);
       return new ReportResult("RESOLVED", repository.find(active.get(), false).orElseThrow());
     }
     if (active.isPresent()) {
@@ -108,6 +114,7 @@ public class AlertService {
     repository.insertReported(id, machineId, type, now);
     repository.replaceSlots(id, report.slots());
     outbox.enqueue(id, now);
+    LOG.info("Alert {} opened (machine {}, type {})", id, machineId, type);
     return new ReportResult("OPENED", repository.find(id, false).orElseThrow());
   }
 
@@ -119,12 +126,20 @@ public class AlertService {
    */
   public Optional<UUID> openAutomatic(UUID machineId, String type, Instant now) {
     UUID id = UUID.randomUUID();
-    return repository.openIfAbsent(id, machineId, type, now) ? Optional.of(id) : Optional.empty();
+    boolean opened = repository.openIfAbsent(id, machineId, type, now);
+    if (opened) {
+      LOG.info("Alert {} opened (machine {}, type {})", id, machineId, type);
+    }
+    return opened ? Optional.of(id) : Optional.empty();
   }
 
   /** Resolves the ACTIVE alarm of the machine and type as AUTO; true if there was one. */
   public boolean resolveAutomatic(UUID machineId, String type, Instant now) {
-    return repository.resolveActiveAuto(machineId, type, now);
+    boolean resolved = repository.resolveActiveAuto(machineId, type, now);
+    if (resolved) {
+      LOG.info("Alert of machine {} type {} resolved automatically", machineId, type);
+    }
+    return resolved;
   }
 
   /** Takes the per-machine evaluation lock (transaction scoped). */
@@ -156,6 +171,7 @@ public class AlertService {
       }
       if (alert.acknowledgedAt() == null) {
         repository.acknowledge(id, Instant.now().truncatedTo(ChronoUnit.MICROS), operatorId);
+        LOG.info("Alert {} acknowledged by operator {}", id, operatorId);
         return repository.find(id, false).orElseThrow();
       }
       return alert;
@@ -177,6 +193,7 @@ public class AlertService {
         return alert;
       }
       repository.resolveManual(id, Instant.now().truncatedTo(ChronoUnit.MICROS), operatorId, note);
+      LOG.info("Alert {} resolved by operator {}", id, operatorId);
       return repository.find(id, false).orElseThrow();
     });
   }
