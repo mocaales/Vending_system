@@ -5,6 +5,16 @@
 # Gesla pridejo iz .env (kopija .env.example); brez njih Compose ne zažene.
 name: vending
 
+# Beleženje v RabbitMQ (pogodba: docs/03 §12). Skupno vsem šestim komponentam; storitve vstanejo tudi brez brokerja,
+# zato brez depends_on na rabbitmq (nedosegljiv broker ne podre zahtev, stdout log ostane).
+x-log-env: &log-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_LOG_USER: ${RABBITMQ_LOG_USER:?Nastavi RABBITMQ_LOG_USER v .env}
+  RABBITMQ_LOG_PASSWORD: ${RABBITMQ_LOG_PASSWORD:?Nastavi RABBITMQ_LOG_PASSWORD v .env}
+  LOG_AMQP_ENABLED: "true"
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
 services:
   machine-db:
     image: postgres:17-alpine
@@ -117,11 +127,48 @@ services:
     mem_limit: 128m
     restart: unless-stopped
 
+  # RabbitMQ za beleženje: exchange vending.logs -> vrsta vending.logs.q (infra/rabbitmq/definitions.json).
+  # Management UI http://localhost:15672 (admin iz .env), AMQP 127.0.0.1:5672. Uporabnike ustvari entrypoint.sh iz okolja.
+  rabbitmq:
+    image: rabbitmq:4.3.8-management-alpine
+    user: rabbitmq
+    entrypoint: ["/entrypoint.sh"]
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_ADMIN_USER: ${RABBITMQ_ADMIN_USER:-vending_admin}
+      RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:?Nastavi RABBITMQ_ADMIN_PASSWORD v .env}
+      RABBITMQ_LOG_USER: ${RABBITMQ_LOG_USER:?Nastavi RABBITMQ_LOG_USER v .env}
+      RABBITMQ_LOG_PASSWORD: ${RABBITMQ_LOG_PASSWORD:?Nastavi RABBITMQ_LOG_PASSWORD v .env}
+      RABBITMQ_LOG_CONSUMER_USER: ${RABBITMQ_LOG_CONSUMER_USER:?Nastavi RABBITMQ_LOG_CONSUMER_USER v .env}
+      RABBITMQ_LOG_CONSUMER_PASSWORD: ${RABBITMQ_LOG_CONSUMER_PASSWORD:?Nastavi RABBITMQ_LOG_CONSUMER_PASSWORD v .env}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./infra/rabbitmq/entrypoint.sh:/entrypoint.sh:ro
+      - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./infra/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    # Zdrav šele ko teče broker, vrsta obstaja in so ustvarjeni uporabniki (init v entrypoint.sh).
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          rabbitmq-diagnostics -q check_running
+          && rabbitmqctl -q list_queues name | grep -qx vending.logs.q
+          && rabbitmqctl -q list_users | cut -f1 | grep -qxF "$$RABBITMQ_LOG_CONSUMER_USER"
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    mem_limit: 512m
+    restart: unless-stopped
+
   # Machine Service (Java). Kličejo ga gateway, inventory in monitoring; zunaj omrežja Compose ni dosegljiv.
   machine-service:
     build: ./backend/machine-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
+      <<: *log-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://machine-db:5432/machine
       # Storitev teče z izvajalno vlogo (samo vrstice), Flyway ob zagonu migrira kot lastnik sheme.
       SPRING_DATASOURCE_USERNAME: machine_app
@@ -150,6 +197,7 @@ services:
     build: ./backend/monitoring-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
+      <<: *log-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://monitoring-db:5432/monitoring
       # Storitev teče z izvajalno vlogo (samo vrstice), Flyway ob zagonu migrira kot lastnik sheme.
       SPRING_DATASOURCE_USERNAME: monitoring_app
@@ -185,6 +233,7 @@ services:
     build: ./backend/sales-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
+      <<: *log-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://sales-db:5432/sales
       # Storitev teče z izvajalno vlogo (samo vrstice), Flyway ob zagonu migrira kot lastnik sheme.
       SPRING_DATASOURCE_USERNAME: sales_app
@@ -213,6 +262,7 @@ services:
     build: ./backend/product-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
+      <<: *log-env
       # Storitev teče z izvajalno vlogo (samo vrstice), migracije ob zagonu tečejo kot lastnik sheme.
       DATABASE_URL: postgresql+psycopg://product_app:${PRODUCT_DB_APP_PASSWORD:?Nastavi PRODUCT_DB_APP_PASSWORD v .env}@product-db:5432/product
       MIGRATION_DATABASE_URL: postgresql+psycopg://product:${PRODUCT_DB_PASSWORD:?Nastavi PRODUCT_DB_PASSWORD v .env}@product-db:5432/product
@@ -240,6 +290,7 @@ services:
     build: ./backend/inventory-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
+      <<: *log-env
       # Storitev teče z izvajalno vlogo (samo vrstice), migracije ob zagonu tečejo kot lastnik sheme.
       DATABASE_URL: postgresql+psycopg://inventory_app:${INVENTORY_DB_APP_PASSWORD:?Nastavi INVENTORY_DB_APP_PASSWORD v .env}@inventory-db:5432/inventory
       MIGRATION_DATABASE_URL: postgresql+psycopg://inventory:${INVENTORY_DB_PASSWORD:?Nastavi INVENTORY_DB_PASSWORD v .env}@inventory-db:5432/inventory
@@ -276,6 +327,7 @@ services:
       MIGRATION_DATABASE_URL: postgresql://gateway:${GATEWAY_DB_PASSWORD:?Nastavi GATEWAY_DB_PASSWORD v .env}@gateway-db:5432/gateway
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
+      <<: *log-env
       VIEW_STALE_MAX_SECONDS: ${VIEW_STALE_MAX_SECONDS:-300}
       BOOTSTRAP_OPERATOR_EMAIL: ${BOOTSTRAP_OPERATOR_EMAIL:-admin@vending.local}
       BOOTSTRAP_OPERATOR_PASSWORD: ${BOOTSTRAP_OPERATOR_PASSWORD:?Nastavi BOOTSTRAP_OPERATOR_PASSWORD v .env}
@@ -285,15 +337,9 @@ services:
       PRODUCT_URL: http://product-service:8000
       INVENTORY_URL: http://inventory-service:8000
       SALES_URL: http://sales-service:8000
-      # M9: log-service ne tece se (glej #198); LOG_AMQP_ENABLED=false do #192.
+      # Proxy /api/v1/logs do log-service (#201); RabbitMQ in LOG_* pridejo iz skupnega x-log-env.
       LOG_SERVICE_URL: ${LOG_SERVICE_URL:-http://log-service:8000}
       LOG_SERVICE_TOKEN: ${LOG_SERVICE_TOKEN:-}
-      LOG_AMQP_ENABLED: ${LOG_AMQP_ENABLED:-false}
-      RABBITMQ_HOST: ${RABBITMQ_HOST:-rabbitmq}
-      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
-      RABBITMQ_LOG_USER: ${RABBITMQ_LOG_USER:-gateway}
-      RABBITMQ_LOG_PASSWORD: ${RABBITMQ_LOG_PASSWORD:-gateway}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     depends_on:
       gateway-db:
         condition: service_healthy
@@ -410,5 +456,6 @@ volumes:
   inventory-db-data:
   sales-db-data:
   gateway-db-data:
+  rabbitmq-data:
   simulator-queue:
   tls-proxy-data:

@@ -677,6 +677,11 @@ jobs:
           sed -i "s|PRODUCT_SERVICE_TOKEN=.*|PRODUCT_SERVICE_TOKEN=$(gen)|" .env
           sed -i "s|INVENTORY_SERVICE_TOKEN=.*|INVENTORY_SERVICE_TOKEN=$(gen)|" .env
           sed -i "s|SALES_SERVICE_TOKEN=.*|SALES_SERVICE_TOKEN=$(gen)|" .env
+          sed -i "s|RABBITMQ_ADMIN_PASSWORD=.*|RABBITMQ_ADMIN_PASSWORD=$(gen)|" .env
+          sed -i "s|RABBITMQ_LOG_PASSWORD=.*|RABBITMQ_LOG_PASSWORD=$(gen)|" .env
+          sed -i "s|RABBITMQ_LOG_CONSUMER_PASSWORD=.*|RABBITMQ_LOG_CONSUMER_PASSWORD=$(gen)|" .env
+          sed -i "s|LOG_SERVICE_TOKEN=.*|LOG_SERVICE_TOKEN=$(gen)|" .env
+          sed -i "s|LOG_DB_PASSWORD=.*|LOG_DB_PASSWORD=$(gen)|" .env
 
       - name: docker compose up --wait
         if: steps.check_compose.outputs.has_compose == 'true'
