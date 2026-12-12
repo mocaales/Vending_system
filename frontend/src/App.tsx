@@ -21,6 +21,7 @@ import MovementsPage from "./pages/MovementsPage";
 import ReportsPage from "./pages/ReportsPage";
 import RefillPlanPage from "./pages/RefillPlanPage";
 import AuditPage from "./pages/AuditPage";
+import LogsPage from "./pages/LogsPage";
 
 export default function App() {
   return (
@@ -163,6 +164,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AuditPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/logs"
+            element={
+              <ProtectedRoute>
+                <LogsPage />
               </ProtectedRoute>
             }
           />

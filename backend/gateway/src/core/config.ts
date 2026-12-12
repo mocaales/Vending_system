@@ -45,4 +45,6 @@ export const config = {
   monitoringUrl: optional("MONITORING_URL", "http://monitoring-service:8000"),
   salesUrl: optional("SALES_URL", "http://sales-service:8000"),
   proxyTimeoutMs: parseInt(optional("PROXY_TIMEOUT_MS", "10000"), 10),
+  logServiceUrl: optional("LOG_SERVICE_URL", "http://log-service:8000"),
+  logServiceToken: optional("LOG_SERVICE_TOKEN", ""),
 };

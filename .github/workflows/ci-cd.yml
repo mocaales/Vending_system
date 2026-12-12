@@ -144,7 +144,7 @@ jobs:
                    -Daether.transport.http.retryHandler.interval=10000 \
                    -Daether.transport.http.retryHandler.intervalMax=60000 2>&1 | tee "$log" && rc=0 || rc=${PIPESTATUS[0]}
               [ "$rc" -eq 0 ] && break
-              if [ "$attempt" -le ${#delays[@]} ] && grep -Eq 'Could not transfer artifact|Could not resolve|status code: 429|Connection reset|Read timed out' "$log"; then
+              if [ "$attempt" -le ${#delays[@]} ] && grep -Eq 'Could not transfer artifact|Could not resolve|status code: 429|Connection reset|Read timed out|Failed to fetch|apache-maven-.*-bin\.zip' "$log"; then
                 echo "::warning::Maven dependency resolution failed (attempt $attempt), retrying in ${delays[$((attempt-1))]}s"
                 sleep "${delays[$((attempt-1))]}"
                 attempt=$((attempt+1))
@@ -158,7 +158,9 @@ jobs:
           failed=()
           for c in $COMPONENTS; do
             echo "::group::mvn validate $c"
-            mvn_bin=mvn; [ -x "$c/mvnw" ] && mvn_bin=./mvnw
+            # Preferiraj sistemski mvn (iz setup-java) — mvnw je `only-script`, ki vsakič
+            # prenese apache-maven-*-bin.zip z wget; Maven Central vcasih vrne 503, kar umori build.
+            mvn_bin=mvn; command -v mvn >/dev/null 2>&1 || { [ -x "$c/mvnw" ] && mvn_bin=./mvnw; }
             (cd "$c" && mvn_retry "$mvn_bin" -B -ntp validate) || failed+=("$c")
             echo "::endgroup::"
           done
@@ -309,7 +311,7 @@ jobs:
                    -Daether.transport.http.retryHandler.interval=10000 \
                    -Daether.transport.http.retryHandler.intervalMax=60000 2>&1 | tee "$log" && rc=0 || rc=${PIPESTATUS[0]}
               [ "$rc" -eq 0 ] && break
-              if [ "$attempt" -le ${#delays[@]} ] && grep -Eq 'Could not transfer artifact|Could not resolve|status code: 429|Connection reset|Read timed out' "$log"; then
+              if [ "$attempt" -le ${#delays[@]} ] && grep -Eq 'Could not transfer artifact|Could not resolve|status code: 429|Connection reset|Read timed out|Failed to fetch|apache-maven-.*-bin\.zip' "$log"; then
                 echo "::warning::Maven dependency resolution failed (attempt $attempt), retrying in ${delays[$((attempt-1))]}s"
                 sleep "${delays[$((attempt-1))]}"
                 attempt=$((attempt+1))
@@ -323,7 +325,9 @@ jobs:
           failed=()
           for c in $COMPONENTS; do
             echo "::group::mvn package $c"
-            mvn_bin=mvn; [ -x "$c/mvnw" ] && mvn_bin=./mvnw
+            # Preferiraj sistemski mvn (iz setup-java) — mvnw je `only-script`, ki vsakič
+            # prenese apache-maven-*-bin.zip z wget; Maven Central vcasih vrne 503, kar umori build.
+            mvn_bin=mvn; command -v mvn >/dev/null 2>&1 || { [ -x "$c/mvnw" ] && mvn_bin=./mvnw; }
             (cd "$c" && mvn_retry "$mvn_bin" -B -ntp -DskipTests package) || failed+=("$c")
             echo "::endgroup::"
           done
@@ -537,7 +541,7 @@ jobs:
                    -Daether.transport.http.retryHandler.interval=10000 \
                    -Daether.transport.http.retryHandler.intervalMax=60000 2>&1 | tee "$log" && rc=0 || rc=${PIPESTATUS[0]}
               [ "$rc" -eq 0 ] && break
-              if [ "$attempt" -le ${#delays[@]} ] && grep -Eq 'Could not transfer artifact|Could not resolve|status code: 429|Connection reset|Read timed out' "$log"; then
+              if [ "$attempt" -le ${#delays[@]} ] && grep -Eq 'Could not transfer artifact|Could not resolve|status code: 429|Connection reset|Read timed out|Failed to fetch|apache-maven-.*-bin\.zip' "$log"; then
                 echo "::warning::Maven dependency resolution failed (attempt $attempt), retrying in ${delays[$((attempt-1))]}s"
                 sleep "${delays[$((attempt-1))]}"
                 attempt=$((attempt+1))
@@ -551,7 +555,9 @@ jobs:
           failed=()
           for c in $COMPONENTS; do
             echo "::group::mvn verify $c"
-            mvn_bin=mvn; [ -x "$c/mvnw" ] && mvn_bin=./mvnw
+            # Preferiraj sistemski mvn (iz setup-java) — mvnw je `only-script`, ki vsakič
+            # prenese apache-maven-*-bin.zip z wget; Maven Central vcasih vrne 503, kar umori build.
+            mvn_bin=mvn; command -v mvn >/dev/null 2>&1 || { [ -x "$c/mvnw" ] && mvn_bin=./mvnw; }
             (cd "$c" && mvn_retry "$mvn_bin" -B -ntp verify) || failed+=("$c")
             echo "::endgroup::"
           done

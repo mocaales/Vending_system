@@ -17,6 +17,7 @@ const LINKS: NavLink[] = [
   { to: "/porocila", label: "Poročila" },
   { to: "/operators", label: "Operaterji", adminOnly: true },
   { to: "/revizija", label: "Revizija", adminOnly: true },
+  { to: "/logs", label: "Dnevniki", adminOnly: true },
   { to: "/account", label: "Moj račun" },
   { to: "/reconciliations", label: "Uskladitve" },
   { to: "/closings", label: "Zaključki" },
