@@ -109,6 +109,18 @@ const reconnect = async (attempt = 0): Promise<void> => {
   state.connecting = (async () => {
     try {
       const model = await connectFn(url());
+      // amqplib sproži `error` na povezavi (ne na kanalu) ob izpadu brokerja
+      // (npr. ECONNRESET). Brez listenerja Node konča proces (EventEmitter
+      // privzeto vrže na unhandled 'error'). `close` pokrije primer, ko se
+      // kanal ne zapre sam. Oba sta pogoj za docs/03 §12.3: nedosegljiv
+      // broker ne sme zavrniti ali upočasniti zahteve.
+      model.on("error", () => {
+        state.channel = null;
+      });
+      model.on("close", () => {
+        state.channel = null;
+        void reconnect();
+      });
       const ch = await model.createChannel();
       await ch.assertExchange(EXCHANGE, "topic", { durable: true });
       ch.on("close", () => {
