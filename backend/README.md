@@ -15,7 +15,7 @@
 | `smoke_test.py` | preverjanje glavnega toka od prijave do alarma | Python | Nejc Cekuta (opravilo `smoke` v CI: Darko Sever) |
 | `demo_scenarios.py` | demo scenariji prek gatewaya (prodaja, zaloga, beleženje) | Python | Nejc Cekuta |
 | `rabbitmq` (`../infra/rabbitmq/`) | broker za dnevnike: exchange `vending.logs`, vrsta `vending.logs.q`; AMQP 127.0.0.1:5672, management UI http://localhost:15672 | RabbitMQ 4 | Aleš Močnik |
-| `log-service/` | uvoz zapisov iz RabbitMQ, iskanje in brisanje (`POST /logs`, `GET /logs/{od}/{do}`, `DELETE /logs`); gostitelj 127.0.0.1:8090, lastna baza `log-db` (čaka #198) | FastAPI (Python 3.12) | Nejc Cekuta |
+| `log-service/` | uvoz zapisov iz RabbitMQ, iskanje in brisanje (`POST /logs`, `GET /logs/{od}/{do}`, `DELETE /logs`); gostitelj 127.0.0.1:8090, lastna baza `log-db` | FastAPI (Python 3.12) | Nejc Cekuta |
 
 Struktura komponent: [docs/01 §9](../docs/01-arhitektura.md#9-struktura-komponent). Zagon: [docs/01 §10](../docs/01-arhitektura.md#10-zagon-v-dockerju). Končne točke: [docs/03](../docs/03-api-pogodbe.md).
 
@@ -26,7 +26,7 @@ Iz korena repozitorija:
 ```bash
 cp .env.example .env            # .env ni v gitu
 openssl rand -hex 32            # za vsako prazno skrivnost v .env (gesla baz, JWT_SECRET, žetoni)
-docker compose up -d --wait     # šest baz, Mailpit in komponente, ki so že na main
+docker compose up -d --wait     # sedem baz, Mailpit in komponente, ki so že na main
 docker compose down -v          # ustavi in izbriše tudi podatke baz
 ```
 
@@ -81,7 +81,7 @@ python backend/demo_scenarios.py --help                 # seznam imen
 python backend/demo_scenarios.py --all                  # vsi, tudi moteči
 ```
 
-Okolje za dnevnike: `RABBITMQ_ADMIN_USER`, `RABBITMQ_ADMIN_PASSWORD` (iz `.env`), neobvezno `RABBITMQ_MANAGEMENT_URL`, `LOG_SERVICE_URL`, `LOG_SERVICE_TOKEN`. Če Compose teče v drugi mapi ali projektu: `COMPOSE_DIR`, `COMPOSE_ENV_FILE`, `COMPOSE_PROJECT_NAME`.
+Okolje za dnevnike: `RABBITMQ_ADMIN_USER`, `RABBITMQ_ADMIN_PASSWORD` (iz `.env`), neobvezno `RABBITMQ_MANAGEMENT_URL` in `LOG_SERVICE_TOKEN` (log-service je na gostitelju vedno `http://127.0.0.1:8090`). Če Compose teče v drugi mapi ali projektu: `COMPOSE_DIR`, `COMPOSE_ENV_FILE`, `COMPOSE_PROJECT_NAME`.
 
 Varni scenariji (brez posega v zabojnike): `refill`, `repeated-sale`, `archive-reconciliation`, `temperature`, `offline`, `foreign-key`, `retire-with-stock`, `jwt`, `logging`.
 

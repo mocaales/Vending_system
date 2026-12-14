@@ -682,6 +682,7 @@ jobs:
           sed -i "s|RABBITMQ_LOG_CONSUMER_PASSWORD=.*|RABBITMQ_LOG_CONSUMER_PASSWORD=$(gen)|" .env
           sed -i "s|LOG_SERVICE_TOKEN=.*|LOG_SERVICE_TOKEN=$(gen)|" .env
           sed -i "s|LOG_DB_PASSWORD=.*|LOG_DB_PASSWORD=$(gen)|" .env
+          sed -i "s|LOG_DB_APP_PASSWORD=.*|LOG_DB_APP_PASSWORD=$(gen)|" .env
 
       - name: docker compose up --wait
         if: steps.check_compose.outputs.has_compose == 'true'

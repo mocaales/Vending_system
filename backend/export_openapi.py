@@ -16,7 +16,7 @@ Storitve so dosegljive samo v omrežju Compose, zato skript teče v njem, npr.:
         -v "$PWD:/repo" -w /repo python:3.12-slim \
         sh -c "pip install -q httpx pyyaml && python backend/export_openapi.py --check"
 Naslove lahko zamenjaš s spremenljivkami MACHINE_URL, MONITORING_URL, PRODUCT_URL,
-INVENTORY_URL in SALES_URL. Skrivnosti skript ne potrebuje (/openapi.json je brez žetona).
+INVENTORY_URL, SALES_URL in LOG_URL. Skrivnosti skript ne potrebuje (/openapi.json je brez žetona).
 """
 
 import argparse
@@ -28,7 +28,7 @@ import httpx
 import yaml
 
 BACKEND = Path(__file__).parent
-SERVICES = ["machine", "monitoring", "product", "inventory", "sales"]
+SERVICES = ["machine", "monitoring", "product", "inventory", "sales", "log"]
 
 
 def service_url(name: str) -> str:

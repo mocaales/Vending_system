@@ -220,6 +220,13 @@ def test_missing_services_are_named_for_the_demo_output():
     assert demo.missing_services({}) == list(demo.LOG_SERVICES)
 
 
+def test_log_service_is_reached_on_the_host_even_with_env_loaded(monkeypatch):
+    # .env nastavi LOG_SERVICE_URL za gateway v omrežju Compose; z gostitelja ni dosegljiv
+    monkeypatch.setenv("LOG_SERVICE_URL", "http://log-service:8000")
+
+    assert demo.log_service_url() == "http://127.0.0.1:8090"
+
+
 def test_log_service_is_used_only_with_a_token_and_a_healthy_answer():
     up = httpx.MockTransport(lambda request: httpx.Response(200, json={"status": "UP"}))
     down = httpx.MockTransport(lambda request: httpx.Response(503))

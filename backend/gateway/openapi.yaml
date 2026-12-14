@@ -954,6 +954,34 @@ paths:
           description: Datum v obliki YYYY-MM-DD (validira gateway v routerju).
           schema:
             type: string
+        - name: correlationId
+          in: query
+          description: Samo zapisi z enakim correlation ID (X-Trace-Id).
+          schema:
+            type: string
+        - name: service
+          in: query
+          description: Samo zapisi komponente, npr. `gateway` ali `sales-service`.
+          schema:
+            type: string
+        - name: level
+          in: query
+          description: Samo zapisi stopnje, npr. `INFO` ali `ERROR`.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5000
+            default: 1000
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         "200":
           description: Dogodki beleženja
@@ -975,7 +1003,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "422":
-          description: Neveljaven format datumov
+          description: Neveljaven datum ali parameter (npr. limit nad 5000)
           content:
             application/json:
               schema:

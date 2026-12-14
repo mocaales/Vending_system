@@ -61,8 +61,8 @@ Napaka v eni komponenti opravilo ustavi z napako, ki našteje komponente, ki nis
 ## Lokalni zagon
 
 ```bash
-cp .env.example .env                          # izpolni gesla baz, JWT_SECRET (openssl rand -hex 32), prvega operaterja in ključe RABBITMQ_*_PASSWORD, LOG_SERVICE_TOKEN, LOG_DB_PASSWORD
-docker compose up -d --build --wait           # 6 komponent, 6 baz, Mailpit, RabbitMQ, frontend
+cp .env.example .env                          # izpolni gesla baz, JWT_SECRET (openssl rand -hex 32), prvega operaterja in ključe RABBITMQ_*_PASSWORD, LOG_SERVICE_TOKEN, LOG_DB_PASSWORD, LOG_DB_APP_PASSWORD
+docker compose up -d --build --wait           # 7 komponent, 7 baz, Mailpit, RabbitMQ, frontend
 pip install httpx pyyaml                      # enkrat, za skripte v backend/
 set -a; . ./.env; set +a                      # spremenljivke v lupino za skripte (potreben tudi JWT_SECRET)
 python backend/seed.py                        # začetni podatki prek gatewaya, ključi za simulator
@@ -78,6 +78,7 @@ Lokalno je privzeto HTTP. HTTPS prek TLS proxyja (Caddy, lokalna CA): `docker co
 | http://localhost:5173 | Web UI |
 | http://localhost:8080 | API Gateway |
 | http://localhost:8025 | Mailpit |
+| http://127.0.0.1:8090 | Log-service (`/logs`, glava `X-Service-Token: $LOG_SERVICE_TOKEN`) |
 | http://localhost:15672 | RabbitMQ management UI (prijava: `RABBITMQ_ADMIN_USER` in `RABBITMQ_ADMIN_PASSWORD` iz `.env`) |
 | https://localhost:5443 | Web UI prek HTTPS (profil `tls`) |
 | https://localhost:8443 | API Gateway prek HTTPS (profil `tls`) |
@@ -94,9 +95,9 @@ python backend/demo_scenarios.py                 # varni nabor (9 scenarijev, tu
 python backend/demo_scenarios.py rabbit-down     # RabbitMQ ustavljen, prodaja in meritev še delata (gateway po popravku #213)
 ```
 
-Beleženje (docs/03 §12): vsaka komponenta pošilja zapise prek RabbitMQ v vrsto `vending.logs.q`, v management UI (http://localhost:15672, Queues) se vidi število sporočil. Scenarij `logging` naredi prodajo z znanim `X-Trace-Id` in pokaže zapise gatewaya in storitev z istim correlation ID. Ko je log-service v Compose (#198), ga uporabi neposredno, sicer prebere vrsto prek RabbitMQ API.
+Beleženje (docs/03 §12): vsaka komponenta pošilja zapise prek RabbitMQ v vrsto `vending.logs.q`, v management UI (http://localhost:15672, Queues) se vidi število sporočil. Scenarij `logging` naredi prodajo z znanim `X-Trace-Id` in pokaže zapise gatewaya in storitev z istim correlation ID. Če je log-service dosegljiv, ga uporabi neposredno, sicer prebere vrsto prek RabbitMQ API.
 
-Klici log-service (na voljo po #198; žeton iz `.env`, ne iz repozitorija):
+Klici log-service (žeton iz `.env`, ne iz repozitorija; smoke test jih preveri s prodajo):
 
 ```bash
 export LOG_SERVICE_TOKEN=<vrednost iz .env>

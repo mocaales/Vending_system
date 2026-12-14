@@ -1,0 +1,324 @@
+openapi: 3.1.0
+info:
+  title: Log Service
+  description: 'Dnevniški zapisi vseh komponent (docs/03 §12.5): prenos iz RabbitMQ
+    v bazo, iskanje po obdobju in brisanje. Poti so brez `/v1`, ker jih predpisuje
+    naloga. Vsak klic zahteva `X-Service-Token`.'
+  version: 1.0.0
+servers:
+- url: /
+  description: Service-relative.
+paths:
+  /logs:
+    post:
+      tags:
+      - logs
+      summary: Import all logs from RabbitMQ into the database
+      operationId: import_logs_logs_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportOut'
+        '401':
+          description: '`UNAUTHENTICATED`: missing or invalid `X-Service-Token`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '500':
+          description: '`INTERNAL_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '503':
+          description: '`BROKER_UNAVAILABLE`: RabbitMQ is not reachable. `DEPENDENCY_UNAVAILABLE`:
+            the database does not answer; messages stay in the queue.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - ServiceToken: []
+    delete:
+      tags:
+      - logs
+      summary: Delete all stored logs
+      operationId: delete_logs_logs_delete
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: '`UNAUTHENTICATED`: missing or invalid `X-Service-Token`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '500':
+          description: '`INTERNAL_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '503':
+          description: '`DEPENDENCY_UNAVAILABLE`: the database does not answer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - ServiceToken: []
+  /logs/{datumOd}/{datumDo}:
+    get:
+      tags:
+      - logs
+      summary: Logs in a period (UTC days, both included)
+      operationId: find_logs_logs__datumOd___datumDo__get
+      security:
+      - ServiceToken: []
+      parameters:
+      - name: datumOd
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Datumod
+      - name: datumDo
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Datumdo
+      - name: correlationId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Correlationid
+      - name: service
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Service
+      - name: level
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Level
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 5000
+          minimum: 1
+          default: 1000
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogPage'
+        '401':
+          description: '`UNAUTHENTICATED`: missing or invalid `X-Service-Token`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '500':
+          description: '`INTERNAL_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '503':
+          description: '`DEPENDENCY_UNAVAILABLE`: the database does not answer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: '`BAD_REQUEST`: `limit` or `offset` is not a number.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: '`VALIDATION_ERROR`: invalid date, `datumOd` after `datumDo`
+            or bad `limit`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+components:
+  schemas:
+    ErrorDetail:
+      properties:
+        field:
+          type: string
+          title: Field
+        issue:
+          type: string
+          title: Issue
+      type: object
+      required:
+      - field
+      - issue
+      title: ErrorDetail
+    ErrorOut:
+      properties:
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+        traceId:
+          type: string
+          title: Traceid
+        details:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ErrorDetail'
+            type: array
+          - type: 'null'
+          title: Details
+      type: object
+      required:
+      - code
+      - message
+      - traceId
+      title: ErrorOut
+      description: Telo napake, kot ga opisuje OpenAPI.
+    ImportOut:
+      properties:
+        imported:
+          type: integer
+          title: Imported
+        duplicates:
+          type: integer
+          title: Duplicates
+        remaining:
+          type: integer
+          title: Remaining
+      type: object
+      required:
+      - imported
+      - duplicates
+      - remaining
+      title: ImportOut
+    LogOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        messageId:
+          type: string
+          format: uuid
+          title: Messageid
+        timestamp:
+          type: string
+          format: date-time
+          title: Timestamp
+        level:
+          type: string
+          title: Level
+        service:
+          type: string
+          title: Service
+        logger:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logger
+        method:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Method
+        url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Url
+        correlationId:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Correlationid
+        message:
+          type: string
+          title: Message
+        line:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Line
+        importedAt:
+          type: string
+          format: date-time
+          title: Importedat
+      type: object
+      required:
+      - id
+      - messageId
+      - timestamp
+      - level
+      - service
+      - logger
+      - method
+      - url
+      - correlationId
+      - message
+      - line
+      - importedAt
+      title: LogOut
+    LogPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/LogOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: LogPage
+  securitySchemes:
+    ServiceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token

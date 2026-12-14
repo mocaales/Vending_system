@@ -66,6 +66,7 @@ def test_sale_uses_machine_key():
     smoke_test.sell(http, "mk_1", sale)
 
     assert gateway.requests[0].headers["X-Machine-Key"] == "mk_1"
+    assert gateway.requests[0].headers["X-Trace-Id"] == sale["saleId"]  # correlation v dnevnikih
     assert gateway.sent(0) == sale
 
 
@@ -123,6 +124,39 @@ def test_waiting_has_a_limit():
         smoke_test.wait_until(lambda: [], "LOW_STOCK alert", timeout=0)
 
 
+def test_sale_logs_wait_for_gateway_and_sales_records():
+    today = smoke_test.datetime.now(smoke_test.UTC).date().isoformat()
+    http, log_service = client(
+        {
+            ("POST", "/logs"): (200, {"imported": 1, "duplicates": 0, "remaining": 0}),
+            ("GET", f"/logs/{today}/{today}"): [
+                (200, {"items": [{"service": "gateway"}]}),
+                (200, {"items": [{"service": "gateway"}, {"service": "sales-service"}]}),
+            ],
+        }
+    )
+
+    smoke_test.check_sale_logs(http, "trace-1")
+
+    imports = [r for r in log_service.requests if r.method == "POST"]
+    searches = [r for r in log_service.requests if r.method == "GET"]
+    assert len(imports) == 2  # vsak poskus najprej prenese nove zapise iz RabbitMQ
+    assert searches[0].url.params["correlationId"] == "trace-1"
+
+
+def test_sale_logs_without_sales_record_fail():
+    today = smoke_test.datetime.now(smoke_test.UTC).date().isoformat()
+    http, _ = client(
+        {
+            ("POST", "/logs"): (200, {"imported": 0, "duplicates": 0, "remaining": 0}),
+            ("GET", f"/logs/{today}/{today}"): (200, {"items": [{"service": "gateway"}]}),
+        }
+    )
+
+    with pytest.raises(SmokeError, match="sales-service"):
+        smoke_test.check_sale_logs(http, "trace-1", timeout=0)
+
+
 def test_retire_with_stock_needs_the_right_code():
     http, _ = client({("DELETE", f"/api/v1/machines/{MACHINE_ID}"): (409, {"code": "OTHER"})})
 
@@ -165,6 +199,7 @@ def test_old_token_is_rejected_after_logout():
 def test_failed_step_is_reported(monkeypatch, capsys):
     monkeypatch.setenv("BOOTSTRAP_OPERATOR_EMAIL", "admin@vending.local")
     monkeypatch.setenv("BOOTSTRAP_OPERATOR_PASSWORD", "napacno")
+    monkeypatch.setenv("LOG_SERVICE_TOKEN", "log-token")
     gateway = FakeGateway({("POST", "/api/v1/auth/login"): (401, {"code": "INVALID_CREDENTIALS"})})
 
     assert smoke_test.main(transport=httpx.MockTransport(gateway.handle)) == 1
@@ -176,3 +211,12 @@ def test_missing_environment(monkeypatch):
     monkeypatch.delenv("BOOTSTRAP_OPERATOR_PASSWORD", raising=False)
 
     assert smoke_test.main() == 1
+
+
+def test_missing_log_service_token(monkeypatch, capsys):
+    monkeypatch.setenv("BOOTSTRAP_OPERATOR_EMAIL", "admin@vending.local")
+    monkeypatch.setenv("BOOTSTRAP_OPERATOR_PASSWORD", "geslo")
+    monkeypatch.delenv("LOG_SERVICE_TOKEN", raising=False)
+
+    assert smoke_test.main() == 1
+    assert "LOG_SERVICE_TOKEN" in capsys.readouterr().out
