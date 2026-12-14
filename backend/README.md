@@ -81,7 +81,7 @@ python backend/demo_scenarios.py --help                 # seznam imen
 python backend/demo_scenarios.py --all                  # vsi, tudi moteči
 ```
 
-Okolje za dnevnike: `RABBITMQ_ADMIN_USER`, `RABBITMQ_ADMIN_PASSWORD` (iz `.env`), neobvezno `RABBITMQ_MANAGEMENT_URL`, `LOG_SERVICE_URL`, `LOG_SERVICE_TOKEN`. Če Compose teče v drugi mapi ali projektu: `COMPOSE_DIR`, `COMPOSE_ENV_FILE`, `COMPOSE_PROJECT_NAME`.
+Okolje za dnevnike: `RABBITMQ_ADMIN_USER`, `RABBITMQ_ADMIN_PASSWORD` (iz `.env`), neobvezno `RABBITMQ_MANAGEMENT_URL` in `LOG_SERVICE_TOKEN` (log-service je na gostitelju vedno `http://127.0.0.1:8090`). Če Compose teče v drugi mapi ali projektu: `COMPOSE_DIR`, `COMPOSE_ENV_FILE`, `COMPOSE_PROJECT_NAME`.
 
 Varni scenariji (brez posega v zabojnike): `refill`, `repeated-sale`, `archive-reconciliation`, `temperature`, `offline`, `foreign-key`, `retire-with-stock`, `jwt`, `logging`.
 

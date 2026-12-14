@@ -27,9 +27,10 @@ Brez imen se poženejo samo scenariji, ki ne posegajo v zabojnike. Scenariji, ki
 ustavijo ali ponovno ustvarijo (inventory-down, smtp-outage, redeploy), ga vedno povrnejo
 (`docker compose`), vendar jih je treba navesti po imenu ali z --all.
 Dnevniki (logging, rabbit-down): RABBITMQ_ADMIN_USER, RABBITMQ_ADMIN_PASSWORD,
-RABBITMQ_MANAGEMENT_URL (privzeto http://127.0.0.1:15672), LOG_SERVICE_URL (privzeto
-http://127.0.0.1:8090) in LOG_SERVICE_TOKEN.
-Brez dosegljivega log-service scenarij logging prebere vrsto vending.logs.q prek RabbitMQ API.
+RABBITMQ_MANAGEMENT_URL (privzeto http://127.0.0.1:15672) in LOG_SERVICE_TOKEN. Log-service je
+na gostitelju vedno http://127.0.0.1:8090 (LOG_SERVICE_URL v .env je naslov za gateway v
+omrežju Compose). Brez dosegljivega log-service scenarij logging prebere vrsto vending.logs.q
+prek RabbitMQ API.
 `docker compose` teče v COMPOSE_DIR (privzeto koren repozitorija) z neobvezno COMPOSE_ENV_FILE;
 projekt izbere COMPOSE_PROJECT_NAME.
 Okolje: BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD, GATEWAY_URL (privzeto
@@ -535,6 +536,11 @@ def missing_services(lines: dict[str, list[str]]) -> list[str]:
     return [name for name in LOG_SERVICES if name not in lines]
 
 
+def log_service_url() -> str:
+    """Log-service na gostitelju (docs/03 §12.5); LOG_SERVICE_URL iz .env velja samo v Compose."""
+    return "http://127.0.0.1:8090"
+
+
 def log_service_available(
     url: str, token: str, transport: httpx.BaseTransport | None = None
 ) -> bool:
@@ -632,7 +638,7 @@ def logging_scenario(http: httpx.Client) -> None:
     say(f"prodaja {event['saleId']} z X-Trace-Id {trace}")
     wait_until(lambda: sale_state(http, event["saleId"]) == "APPLIED", "outbox -> APPLIED")
 
-    url = os.environ.get("LOG_SERVICE_URL", "http://127.0.0.1:8090").rstrip("/")
+    url = log_service_url()
     token = os.environ.get("LOG_SERVICE_TOKEN", "")
     if log_service_available(url, token):
         say("log-service dosegljiv: uvoz iz RabbitMQ, iskanje po korelaciji, brisanje")
@@ -640,7 +646,7 @@ def logging_scenario(http: httpx.Client) -> None:
         logs_from_log_service(url, token, trace, expected)
         return
 
-    say("log-service ni dosegljiv (čaka #198): berem vrsto vending.logs.q prek RabbitMQ API")
+    say("log-service ni dosegljiv: berem vrsto vending.logs.q prek RabbitMQ API")
     with rabbit() as client:
         say(f"v vrsti {queue_depth(client)} sporočil (vidi se prvih {PEEK_LIMIT})")
         lines = wait_for_trace(client, trace, has_gateway_and_java)
@@ -649,7 +655,7 @@ def logging_scenario(http: httpx.Client) -> None:
             say(f"{service:<18} {line[:150]}")
     missing = missing_services(lines)
     if missing:
-        say(f"brez zapisov: {', '.join(missing)} (product/inventory čakata #196, log-service #198)")
+        say(f"brez zapisov: {', '.join(missing)} (product/inventory čakata #196)")
 
 
 def rabbit_down(http: httpx.Client) -> None:

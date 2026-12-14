@@ -755,7 +755,16 @@ export interface paths {
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Samo zapisi z enakim correlation ID (X-Trace-Id). */
+                    correlationId?: string;
+                    /** @description Samo zapisi komponente, npr. `gateway` ali `sales-service`. */
+                    service?: string;
+                    /** @description Samo zapisi stopnje, npr. `INFO` ali `ERROR`. */
+                    level?: string;
+                    limit?: number;
+                    offset?: number;
+                };
                 header?: never;
                 path: {
                     /** @description Datum v obliki YYYY-MM-DD (validira gateway v routerju). */
@@ -796,7 +805,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description Neveljaven format datumov */
+                /** @description Neveljaven datum ali parameter (npr. limit nad 5000) */
                 422: {
                     headers: {
                         [name: string]: unknown;
