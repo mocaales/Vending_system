@@ -124,14 +124,14 @@ def test_waiting_has_a_limit():
         smoke_test.wait_until(lambda: [], "LOW_STOCK alert", timeout=0)
 
 
-def test_sale_logs_wait_for_gateway_and_sales_records():
+def test_sale_logs_wait_for_gateway_sales_and_inventory_records():
     today = smoke_test.datetime.now(smoke_test.UTC).date().isoformat()
     http, log_service = client(
         {
             ("POST", "/logs"): (200, {"imported": 1, "duplicates": 0, "remaining": 0}),
             ("GET", f"/logs/{today}/{today}"): [
-                (200, {"items": [{"service": "gateway"}]}),
                 (200, {"items": [{"service": "gateway"}, {"service": "sales-service"}]}),
+                (200, {"items": [{"service": s} for s in smoke_test.SALE_LOG_SERVICES]}),
             ],
         }
     )
@@ -154,6 +154,20 @@ def test_sale_logs_without_sales_record_fail():
     )
 
     with pytest.raises(SmokeError, match="sales-service"):
+        smoke_test.check_sale_logs(http, "trace-1", timeout=0)
+
+
+def test_sale_logs_without_inventory_record_fail():
+    today = smoke_test.datetime.now(smoke_test.UTC).date().isoformat()
+    items = [{"service": "gateway"}, {"service": "sales-service"}]
+    http, _ = client(
+        {
+            ("POST", "/logs"): (200, {"imported": 0, "duplicates": 0, "remaining": 0}),
+            ("GET", f"/logs/{today}/{today}"): (200, {"items": items}),
+        }
+    )
+
+    with pytest.raises(SmokeError, match="inventory-service"):
         smoke_test.check_sale_logs(http, "trace-1", timeout=0)
 
 

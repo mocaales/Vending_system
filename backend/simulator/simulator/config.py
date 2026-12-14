@@ -68,6 +68,25 @@ def parse_settings(argv: list[str] | None = None) -> argparse.Namespace:
     return settings
 
 
+def log_level() -> str:
+    """Najnižja stopnja zapisa (LOG_LEVEL); neznana vrednost pomeni INFO."""
+    level = os.environ.get("LOG_LEVEL", "INFO").upper()
+    return level if level in ("DEBUG", "INFO", "WARN", "WARNING", "ERROR") else "INFO"
+
+
+def rabbitmq_log_settings() -> dict | None:
+    """Prenos zapisov v RabbitMQ samo z LOG_AMQP_ENABLED=true (privzeto ne: simulator ni
+    mikrostoritev in teče tudi zunaj Compose)."""
+    if os.environ.get("LOG_AMQP_ENABLED", "false").lower() != "true":
+        return None
+    return {
+        "host": os.environ.get("RABBITMQ_HOST", "localhost"),
+        "port": int(os.environ.get("RABBITMQ_PORT", "5672")),
+        "user": os.environ.get("RABBITMQ_LOG_USER", ""),
+        "password": os.environ.get("RABBITMQ_LOG_PASSWORD", ""),
+    }
+
+
 def load_machines(path: Path, code: str | None = None, key: str | None = None) -> list[dict]:
     """Avtomati, ki jih je zapisal seed.py; `code` izbere enega, `key` zamenja njegov ključ."""
     if not path.exists():

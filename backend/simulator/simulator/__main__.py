@@ -9,7 +9,14 @@ from pathlib import Path
 
 import httpx
 
-from simulator.config import ConfigError, load_machines, parse_settings
+from simulator import logs
+from simulator.config import (
+    ConfigError,
+    load_machines,
+    log_level,
+    parse_settings,
+    rabbitmq_log_settings,
+)
 from simulator.device import Simulator
 from simulator.queue import EventQueue
 from simulator.sender import Sender
@@ -19,8 +26,8 @@ HEARTBEAT = Path(tempfile.gettempdir()) / "simulator-heartbeat"
 
 
 def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # vsak dogodek se izpiše enkrat
+    # vrstica po pogodbi (docs/03 §12); httpx utiša logs.configure, vsak dogodek se izpiše enkrat
+    logs.configure("simulator", log_level(), rabbitmq_log_settings())
     settings = parse_settings(argv)
     try:
         machines = load_machines(settings.machines_file, settings.machine, settings.key)

@@ -1,5 +1,6 @@
 """Zmanjšanje zaloge po prodaji, enkrat na saleId (docs/03 §7, docs/01 §5.1)."""
 
+import logging
 from enum import StrEnum
 from uuid import UUID
 
@@ -10,6 +11,8 @@ from app.core.errors import ApiError
 from app.domain.alerts import record_alerts
 from app.domain.stock import MovementType, add_movement, get_slot
 from app.repository.models import Decrease
+
+logger = logging.getLogger("app.decrease")
 
 
 class DecreaseResult(StrEnum):
@@ -67,6 +70,23 @@ def decrease_stock(
         # Sočasen klic z istim saleId je bil hitrejši: naše spremembe se zavržejo.
         session.rollback()
         return _replay(session.get(Decrease, sale_id), request), False
+    if reason:
+        logger.warning(
+            "Sale needs reconciliation machineId=%s slot=%s saleId=%s reason=%s",
+            machine_id,
+            slot,
+            sale_id,
+            reason,
+        )
+    else:
+        logger.info(
+            "Stock decreased machineId=%s slot=%s saleId=%s quantity=%d left=%d",
+            machine_id,
+            slot,
+            sale_id,
+            quantity,
+            stock.quantity,
+        )
     return record, True
 
 

@@ -15,13 +15,14 @@ dependencies = [
     "alembic~=1.20",
     "httpx~=0.28",
     "PyJWT~=2.15",
+    "pika~=1.3",
     "tzdata>=2026.6",  # časovni pas Europe/Ljubljana (Alpine in Windows ga nimata)
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest~=9.2",
-    "testcontainers[postgres]~=4.15",
+    "testcontainers[postgres,rabbitmq]~=4.15",
 ]
 
 [tool.setuptools.packages.find]

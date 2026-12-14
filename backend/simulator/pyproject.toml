@@ -9,6 +9,7 @@ description = "Simulator avtomatov: prodaje in meritve prek gatewaya."
 requires-python = ">=3.12"
 dependencies = [
     "httpx~=0.28",
+    "pika~=1.3",
 ]
 
 [project.optional-dependencies]

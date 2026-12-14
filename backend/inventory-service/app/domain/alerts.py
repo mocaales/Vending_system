@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.clients.monitoring import MonitoringClient
 from app.core.config import expiry_warning_days
+from app.core.trace import current_trace_id, end_trace, start_trace
 from app.domain.expiry import local_today
 from app.repository.models import AlertReport, Slot
 
@@ -106,41 +107,68 @@ def record_report(
     if slots != report.slots:
         report.version += 1
         report.slots = slots
+        report.trace_id = current_trace_id()  # delavec pošlje poročilo z isto sledjo
+        logger.info(
+            "%s report version %d recorded machineId=%s slots=%d",
+            alert_type,
+            report.version,
+            machine_id,
+            len(slots),
+        )
 
 
 def send_pending(session: Session, monitoring: MonitoringClient) -> None:
-    """Pošlje poročila, ki še niso poslana. Neuspešno ostane v outboxu za naslednji poskus."""
+    """Pošlje poročila, ki še niso poslana. Neuspešno ostane v outboxu za naslednji poskus.
+    Vsako se pošlje s sledjo zahteve, ki ga je spremenila (X-Trace-Id)."""
     pending = session.scalars(
         select(AlertReport)
         .where(AlertReport.sent_version < AlertReport.version)
         .order_by(AlertReport.machine_id, AlertReport.type)
     ).all()
     reports = [
-        {
-            "machineId": str(report.machine_id),
-            "type": report.type,
-            "version": report.version,
-            "slots": report.slots,
-        }
+        (
+            report.trace_id,
+            {
+                "machineId": str(report.machine_id),
+                "type": report.type,
+                "version": report.version,
+                "slots": report.slots,
+            },
+        )
         for report in pending
     ]
     session.commit()  # med klici Monitoringa ni odprte transakcije
 
-    for report in reports:
-        if not monitoring.send_report(report):
-            logger.warning(
-                "%s report for machine %s not accepted, will retry",
-                report["type"],
-                report["machineId"],
-            )
-            continue
-        session.execute(
-            update(AlertReport)
-            .where(
-                AlertReport.machine_id == UUID(report["machineId"]),
-                AlertReport.type == report["type"],
-                AlertReport.sent_version < report["version"],
-            )
-            .values(sent_version=report["version"])
+    for trace_id, report in reports:
+        token = start_trace(trace_id)
+        try:
+            _send(session, monitoring, report)
+        finally:
+            end_trace(token)
+
+
+def _send(session: Session, monitoring: MonitoringClient, report: dict) -> None:
+    if not monitoring.send_report(report):
+        logger.warning(
+            "%s report version %d not accepted machineId=%s, will retry",
+            report["type"],
+            report["version"],
+            report["machineId"],
         )
-        session.commit()
+        return
+    session.execute(
+        update(AlertReport)
+        .where(
+            AlertReport.machine_id == UUID(report["machineId"]),
+            AlertReport.type == report["type"],
+            AlertReport.sent_version < report["version"],
+        )
+        .values(sent_version=report["version"])
+    )
+    session.commit()
+    logger.info(
+        "%s report version %d sent machineId=%s",
+        report["type"],
+        report["version"],
+        report["machineId"],
+    )
