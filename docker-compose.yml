@@ -1,4 +1,4 @@
-# Lokalni zagon: šest baz PostgreSQL (po ena na komponento) in Mailpit.
+# Lokalni zagon: sedem baz PostgreSQL (po ena na komponento) in Mailpit.
 # Zabojnike komponent doda vsak ogrodni issue sam, v svojem PR (glej vzorec spodaj).
 # Na računalniku sta objavljena samo gateway (8080, doda ga njegov issue) in Mailpit (8025);
 # frontend (5173) doda svoj issue. Baze in storitve od zunaj niso dosegljive.
@@ -108,6 +108,22 @@ services:
       - gateway-db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U gateway -d gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+    restart: unless-stopped
+
+  log-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: log
+      POSTGRES_USER: log
+      POSTGRES_PASSWORD: ${LOG_DB_PASSWORD:?Nastavi LOG_DB_PASSWORD v .env}
+    volumes:
+      - log-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U log -d log"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -316,6 +332,34 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # Log Service (Python). Prenaša dnevniške zapise iz RabbitMQ (vrsta vending.logs.q) v svojo bazo;
+  # kličejo ga gateway (/api/v1/logs, samo ADMIN) in skripte z gostitelja (127.0.0.1:8090).
+  # Sam beleži samo na stdout (brez x-log-env), sicer bi vsak uvoz dodajal zapise v vrsto, ki jo bere.
+  # Ne čaka na rabbitmq: brez brokerja je zdrav, POST /logs pa vrne 503 BROKER_UNAVAILABLE.
+  log-service:
+    build: ./backend/log-service
+    ports:
+      - "127.0.0.1:8090:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://log_app:${LOG_DB_APP_PASSWORD:?Nastavi LOG_DB_APP_PASSWORD v .env}@log-db:5432/log
+      MIGRATION_DATABASE_URL: postgresql+psycopg://log:${LOG_DB_PASSWORD:?Nastavi LOG_DB_PASSWORD v .env}@log-db:5432/log
+      LOG_SERVICE_TOKEN: ${LOG_SERVICE_TOKEN:?Nastavi LOG_SERVICE_TOKEN v .env}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_LOG_CONSUMER_USER: ${RABBITMQ_LOG_CONSUMER_USER:?Nastavi RABBITMQ_LOG_CONSUMER_USER v .env}
+      RABBITMQ_LOG_CONSUMER_PASSWORD: ${RABBITMQ_LOG_CONSUMER_PASSWORD:?Nastavi RABBITMQ_LOG_CONSUMER_PASSWORD v .env}
+    depends_on:
+      log-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    mem_limit: 256m
+    restart: unless-stopped
+
   # Gateway (Node.js). Kličejo ga simulator, Web UI in vsi zunanji odjemalci; prek njega gredo vse zahteve.
   gateway:
     build: ./backend/gateway
@@ -456,6 +500,7 @@ volumes:
   inventory-db-data:
   sales-db-data:
   gateway-db-data:
+  log-db-data:
   rabbitmq-data:
   simulator-queue:
   tls-proxy-data:

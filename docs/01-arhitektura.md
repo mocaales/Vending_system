@@ -658,7 +658,7 @@ Odjava, sprememba gesla, ponastavitev gesla, sprememba vloge in deaktivacija pov
 | Ključ avtomata (`X-Machine-Key`) | Machine ob ustvarjanju avtomata ali novem ključu, prikazan enkrat | gateway prek Machine; Sales in Monitoring preverita še `machineId` |
 | Notranji žeton (`X-Service-Token`) | po en za vsako komponento, ki kliče druge (šest), v okolju | klicana storitev; dovoljeni klicatelji po poti so v [03](03-api-pogodbe.md) |
 
-Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minutah, nato 429), javne (`/api/v1/public/*`), naprave (`/api/v1/device/*`, ključ avtomata) in operaterske (`/api/v1/operator/*`, `/api/v1/auth/*`, `/api/v1/operators` ter prehodne poti, JWT). Glave `X-Operator-Id`, `X-Machine-Id` in `X-Service-Token` odjemalca gateway zavrže. Prehodne poti ne izpostavijo `decrease`, `POST /alerts`, notranjih poti ter zapisov meritev in prodaj. JWT je podpisan s skupnim `JWT_SECRET`, ki je na voljo gatewayu in poslovnim storitvam; zato imetnik te skrivnosti lahko ustvari veljaven JWT. `token_version` in stanje računa preverja samo gateway, zato poslovna storitev sama ne zazna preklica do izteka žetona. Klici med storitvami brez operaterja, naprave in javne poti JWT ne uporabljajo. Vsaka komponenta pozna samo geslo svoje baze. Vsaka komponenta z bazo (pet poslovnih storitev in gateway) ima v bazi dve vlogi: migracijska vloga je lastnik sheme in jo uporabljajo samo migracije ob zagonu, storitev pa teče z izvajalno vlogo `<komponenta>_app`, ki ima samo `SELECT`, `INSERT`, `UPDATE` in `DELETE` na tabelah ter `USAGE` na sekvencah, brez `TRUNCATE`, DDL in lastništva. Izvajalno vlogo in njene pravice po vsaki migraciji idempotentno ustvari ali posodobi skript migracijske vloge, zato vzorec deluje na novem in obstoječem nosilcu, geslo izvajalne vloge pa je v `<KOMPONENTA>_DB_APP_PASSWORD`. Zunaj velja HTTPS, lokalno HTTP: TLS konča proxy `tls-proxy` (Caddy, profil `tls`, §10), ki naprej v omrežju Compose posreduje po HTTP; brez profila sistem teče samo prek HTTP. Skrivnosti so samo v okolju, ne v kodi in ne v dnevnikih. Gateway vsako ne-GET zahtevo prijavljenega operaterja, uspešno ali zavrnjeno, zapiše v revizijsko sled (tabela `audit_events`: kdo, kdaj, metoda, pot, status, `traceId`; brez teles in skrivnosti), ki jo ADMIN bere prek `GET /api/v1/audit`. Umik avtomata preveri zalogo v Inventory pred zapisom, zato lahko sočasna polnitev med preverjanjem in umikom pusti zalogo na umaknjenem avtomatu (znana medstoritvena tekma, sprejeto).
+Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minutah, nato 429), javne (`/api/v1/public/*`), naprave (`/api/v1/device/*`, ključ avtomata) in operaterske (`/api/v1/operator/*`, `/api/v1/auth/*`, `/api/v1/operators` ter prehodne poti, JWT). Glave `X-Operator-Id`, `X-Machine-Id` in `X-Service-Token` odjemalca gateway zavrže. Prehodne poti ne izpostavijo `decrease`, `POST /alerts`, notranjih poti ter zapisov meritev in prodaj. JWT je podpisan s skupnim `JWT_SECRET`, ki je na voljo gatewayu in poslovnim storitvam; zato imetnik te skrivnosti lahko ustvari veljaven JWT. `token_version` in stanje računa preverja samo gateway, zato poslovna storitev sama ne zazna preklica do izteka žetona. Klici med storitvami brez operaterja, naprave in javne poti JWT ne uporabljajo. Vsaka komponenta pozna samo geslo svoje baze. Vsaka komponenta z bazo (pet poslovnih storitev, gateway in log-service) ima v bazi dve vlogi: migracijska vloga je lastnik sheme in jo uporabljajo samo migracije ob zagonu, storitev pa teče z izvajalno vlogo `<komponenta>_app`, ki ima samo `SELECT`, `INSERT`, `UPDATE` in `DELETE` na tabelah ter `USAGE` na sekvencah, brez `TRUNCATE`, DDL in lastništva. Izvajalno vlogo in njene pravice po vsaki migraciji idempotentno ustvari ali posodobi skript migracijske vloge, zato vzorec deluje na novem in obstoječem nosilcu, geslo izvajalne vloge pa je v `<KOMPONENTA>_DB_APP_PASSWORD`. Zunaj velja HTTPS, lokalno HTTP: TLS konča proxy `tls-proxy` (Caddy, profil `tls`, §10), ki naprej v omrežju Compose posreduje po HTTP; brez profila sistem teče samo prek HTTP. Skrivnosti so samo v okolju, ne v kodi in ne v dnevnikih. Gateway vsako ne-GET zahtevo prijavljenega operaterja, uspešno ali zavrnjeno, zapiše v revizijsko sled (tabela `audit_events`: kdo, kdaj, metoda, pot, status, `traceId`; brez teles in skrivnosti), ki jo ADMIN bere prek `GET /api/v1/audit`. Umik avtomata preveri zalogo v Inventory pred zapisom, zato lahko sočasna polnitev med preverjanjem in umikom pusti zalogo na umaknjenem avtomatu (znana medstoritvena tekma, sprejeto).
 
 ## 8. Skupne konvencije
 
@@ -693,7 +693,7 @@ Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minuta
 Vse slike se gradijo večstopenjsko, tečejo kot uporabnik brez korenskih pravic in vsebujejo samo produkcijske odvisnosti.
 
 ```
-backend/<storitev>/        Python (product-, inventory-service)
+backend/<storitev>/        Python (product-, inventory-, log-service)
   app/       api/v1, domain, repository, clients, workers, core
   alembic/
   tests/     unit, integration
@@ -726,7 +726,8 @@ Testi baze tečejo na Postgresu v Testcontainers. Zagon celote: §10.
 |---|---|---|---|
 | `machine-service`, `monitoring-service`, `sales-service`, `product-service`, `inventory-service` | `backend/<storitev>/Dockerfile` | — | svojo bazo |
 | `gateway` | `backend/gateway/Dockerfile` | 8080 | `gateway-db` |
-| `machine-db`, `monitoring-db`, `product-db`, `inventory-db`, `sales-db`, `gateway-db` | `postgres:17-alpine` | — | — |
+| `log-service` | `backend/log-service/Dockerfile` | 8090 (samo `127.0.0.1`) | `log-db` |
+| `machine-db`, `monitoring-db`, `product-db`, `inventory-db`, `sales-db`, `gateway-db`, `log-db` | `postgres:17-alpine` | — | — |
 | `mailpit` | Mailpit | 8025 (spletni vmesnik) | — |
 | `frontend` | `frontend/Dockerfile` | 5173 | — |
 | `simulator` (profil `sim`) | `backend/simulator/Dockerfile` | — | `gateway` |
@@ -736,6 +737,7 @@ Testi baze tečejo na Postgresu v Testcontainers. Zagon celote: §10.
 - Vsak zabojnik ima preverjanje zdravja: baze `pg_isready`, komponente `/health/ready`, ostali lastno preverjanje.
 - Komponenta počaka na zdravo lastno bazo, zažene migracije in šele nato sprejema zahteve. Med storitvami ni odvisnosti zagona; storitev, ki še ni pripravljena, se obravnava kot nedosegljiva (§3).
 - Gateway počaka samo na svojo bazo. Dokler storitev ni pripravljena, prehodne poti vračajo 503, odseki pogledov pa `UNAVAILABLE`.
+- Log-service počaka samo na `log-db`, ne na `rabbitmq`: brez brokerja je zdrav, `POST /logs` pa vrne 503 `BROKER_UNAVAILABLE`. Sam beleži samo na stdout, ker bi zapisi v RabbitMQ prišli v vrsto, ki jo bere.
 - Zabojnik se po padcu znova zažene. Vsak ima omejen pomnilnik: Python 256 MB, Java 512 MB, Node 256 MB, Postgres 256 MB, ostali 64–128 MB.
 - Komponente poslušajo na vratih 8000; ime zabojnika je ime v omrežju Compose (npr. `http://sales-service:8000`).
 - Podatki baz so v imenovanih nosilcih; `docker compose down -v` jih izbriše.
@@ -743,8 +745,8 @@ Testi baze tečejo na Postgresu v Testcontainers. Zagon celote: §10.
 
 | Spremenljivka v `.env` | Prejme | Namen |
 |---|---|---|
-| `MACHINE_DB_PASSWORD`, `MONITORING_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `INVENTORY_DB_PASSWORD`, `SALES_DB_PASSWORD`, `GATEWAY_DB_PASSWORD` | baza in njena komponenta | geslo baze |
-| `MACHINE_DB_APP_PASSWORD`, `MONITORING_DB_APP_PASSWORD`, `PRODUCT_DB_APP_PASSWORD`, `INVENTORY_DB_APP_PASSWORD`, `SALES_DB_APP_PASSWORD`, `GATEWAY_DB_APP_PASSWORD` | ustrezna komponenta | geslo izvajalne vloge `<komponenta>_app` (migracije tečejo kot lastnik baze) |
+| `MACHINE_DB_PASSWORD`, `MONITORING_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `INVENTORY_DB_PASSWORD`, `SALES_DB_PASSWORD`, `GATEWAY_DB_PASSWORD`, `LOG_DB_PASSWORD` | baza in njena komponenta | geslo baze |
+| `MACHINE_DB_APP_PASSWORD`, `MONITORING_DB_APP_PASSWORD`, `PRODUCT_DB_APP_PASSWORD`, `INVENTORY_DB_APP_PASSWORD`, `SALES_DB_APP_PASSWORD`, `GATEWAY_DB_APP_PASSWORD`, `LOG_DB_APP_PASSWORD` | ustrezna komponenta | geslo izvajalne vloge `<komponenta>_app` (migracije tečejo kot lastnik baze) |
 | `JWT_SECRET` | gateway, machine, monitoring, product, inventory, sales | skupen podpis in preverjanje JWT, vsaj 32 znakov |
 | `JWT_TTL_MINUTES` | gateway | veljavnost žetona (privzeto 480) |
 | `BOOTSTRAP_OPERATOR_EMAIL`, `BOOTSTRAP_OPERATOR_PASSWORD` | gateway, `backend/seed.py` | prvi operater |
@@ -754,7 +756,7 @@ Testi baze tečejo na Postgresu v Testcontainers. Zagon celote: §10.
 | `EXPIRY_WARNING_DAYS` | inventory | koliko dni pred rokom je predal v alarmu `EXPIRING_SOON` (privzeto 2) |
 | `VITE_API_URL` | frontend ob gradnji | naslov gatewaya (`http://localhost:8080`) |
 
-Compose iz teh vrednosti sestavi povezavo do baze: Python (product-, inventory-service) `DATABASE_URL=postgresql+psycopg://product_app:<geslo>@product-db:5432/product` za izvajalno vlogo in `MIGRATION_DATABASE_URL` (lastnik `product`) za migracije, Node enako `DATABASE_URL=postgres://gateway_app:<geslo>@gateway-db:5432/gateway` in `MIGRATION_DATABASE_URL`, Java (machine-, monitoring-, sales-service) `SPRING_DATASOURCE_URL=jdbc:postgresql://machine-db:5432/machine` s `SPRING_DATASOURCE_USERNAME` in `SPRING_DATASOURCE_PASSWORD` za izvajalno vlogo ter `SPRING_FLYWAY_USER` in `SPRING_FLYWAY_PASSWORD` za migracije. Naslovi storitev (`MACHINE_URL`, `MONITORING_URL`, `PRODUCT_URL`, `INVENTORY_URL`, `SALES_URL`, za simulator `GATEWAY_URL`) so v `docker-compose.yml`, ne v `.env`.
+Compose iz teh vrednosti sestavi povezavo do baze: Python (product-, inventory-, log-service) `DATABASE_URL=postgresql+psycopg://product_app:<geslo>@product-db:5432/product` za izvajalno vlogo in `MIGRATION_DATABASE_URL` (lastnik `product`) za migracije, Node enako `DATABASE_URL=postgres://gateway_app:<geslo>@gateway-db:5432/gateway` in `MIGRATION_DATABASE_URL`, Java (machine-, monitoring-, sales-service) `SPRING_DATASOURCE_URL=jdbc:postgresql://machine-db:5432/machine` s `SPRING_DATASOURCE_USERNAME` in `SPRING_DATASOURCE_PASSWORD` za izvajalno vlogo ter `SPRING_FLYWAY_USER` in `SPRING_FLYWAY_PASSWORD` za migracije. Naslovi storitev (`MACHINE_URL`, `MONITORING_URL`, `PRODUCT_URL`, `INVENTORY_URL`, `SALES_URL`, za simulator `GATEWAY_URL`) so v `docker-compose.yml`, ne v `.env`.
 
 **Preverjanje**
 
@@ -783,7 +785,7 @@ Ukazi: [README](../README.md#lokalni-zagon-načrtovano).
 |---|---|
 | API Gateway | gateway: edina vstopna točka, prijava, usmerjanje |
 | Backend for Frontend, API Composition | Frontend API: pogledi za Web UI iz več storitev |
-| Database per Service | šest baz, brez skupnih tabel |
+| Database per Service | sedem baz, brez skupnih tabel |
 | Transactional Outbox, Polling Publisher | Sales (zmanjšanje), Inventory (`LOW_STOCK`), Monitoring (e-pošta); delavec bere outbox |
 | Idempotent Consumer | prodaja, meritev, polnitev, zmanjšanje po ID-ju, `LOW_STOCK` po `version` |
 | Access Token | JWT operaterja; gateway ga posreduje, vsaka poslovna storitev preveri podpis, rok in identiteto `sub` |

@@ -7,6 +7,8 @@ Koraki (vsak je svoja funkcija):
  4. prodaja s ključem avtomata -> zaloga 2, en premik SALE
  5. ponovljena prodaja z istim saleId -> še vedno en premik SALE
  6. alarm LOW_STOCK v Monitoringu in e-pošta v Mailpit (smoke_email.py, #38)
+    + dnevniki prodaje: log-service prenese zapise iz RabbitMQ, med njimi so zapisi gatewaya
+      in Sales z correlation ID prodaje (#198)
  7. umik avtomata z zalogo -> 409 MACHINE_HAS_STOCK
  8. prodaja brez dovolj zaloge -> NEEDS_RECONCILIATION; arhiviranje izdelka -> 409
     PRODUCT_HAS_OPEN_RECONCILIATION; po uskladitvi arhiviranje 204
@@ -17,8 +19,10 @@ Uporaba (iz korena repozitorija, sklad teče):
     set -a; . ./.env; set +a
     python backend/smoke_test.py
 
-Okolje: BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD (obvezni), GATEWAY_URL
-(privzeto http://localhost:8080), MAILPIT_URL (privzeto http://localhost:8025).
+Okolje: BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD, LOG_SERVICE_TOKEN (obvezni),
+GATEWAY_URL (privzeto http://localhost:8080), MAILPIT_URL (privzeto http://localhost:8025).
+Log-service je na gostitelju vedno http://127.0.0.1:8090 (LOG_SERVICE_URL v .env je naslov
+za gateway v omrežju Compose).
 Vrne 0, ko vsi koraki uspejo, sicer 1 in izpiše korak, ki ni uspel.
 """
 
@@ -33,6 +37,8 @@ import httpx
 import smoke_email
 
 WAIT_SECONDS = 60  # outboxi (Sales, Inventory) delujejo v ozadju, zato koraki počakajo
+LOG_SERVICE_URL = "http://127.0.0.1:8090"  # log-service na gostitelju (docs/03 §12.5)
+SALE_LOG_SERVICES = {"gateway", "sales-service"}  # zapisi prodaje, ki morajo priti v log-service
 
 
 class SmokeError(Exception):
@@ -136,9 +142,12 @@ def sale_event(machine_id: str, product: dict, quantity: int) -> dict:
 
 
 def sell(http: httpx.Client, machine_key: str, sale: dict, status: int = 201) -> None:
-    """Prodaja prek poti naprav; avtomat se prijavi s ključem, ne z žetonom operaterja."""
-    response = http.post("/api/v1/device/sales", json=sale, headers={"X-Machine-Key": machine_key})
-    expect(response, status)
+    """Prodaja prek poti naprav; avtomat se prijavi s ključem, ne z žetonom operaterja.
+
+    saleId pošljemo tudi kot X-Trace-Id, da zapise prodaje najdemo v log-service.
+    """
+    headers = {"X-Machine-Key": machine_key, "X-Trace-Id": sale["saleId"]}
+    expect(http.post("/api/v1/device/sales", json=sale, headers=headers), status)
 
 
 def sale_movements(http: httpx.Client, machine_id: str) -> list[dict]:
@@ -169,6 +178,28 @@ def wait_for_low_stock_alert(http: httpx.Client, machine_id: str) -> None:
         return expect(http.get("/api/v1/alerts", params=params), 200)["items"]
 
     wait_until(active_alert, "LOW_STOCK alert")
+
+
+def check_sale_logs(logs: httpx.Client, trace_id: str, timeout: float = WAIT_SECONDS) -> None:
+    """Zapisi gatewaya in Sales s correlation ID prodaje so prek RabbitMQ prišli v log-service.
+
+    Komponente pošiljajo zapise v ozadju, zato vsak poskus najprej prenese nove (POST /logs).
+    """
+    today = datetime.now(UTC).date().isoformat()
+    services = set()
+
+    def all_services_logged():
+        expect(logs.post("/logs"), 200)
+        params = {"correlationId": trace_id}
+        items = expect(logs.get(f"/logs/{today}/{today}", params=params), 200)["items"]
+        services.update(item["service"] for item in items)
+        return SALE_LOG_SERVICES <= services
+
+    try:
+        wait_until(all_services_logged, "sale logs", timeout)
+    except SmokeError:
+        missing = ", ".join(sorted(SALE_LOG_SERVICES - services))
+        raise SmokeError(f"sale logs: no records from {missing}") from None
 
 
 def retire_with_stock_is_rejected(http: httpx.Client, machine_id: str) -> None:
@@ -210,7 +241,7 @@ def logout(http: httpx.Client, token: str) -> None:
 # --- glavni tok --------------------------------------------------------------------------
 
 
-def run(http: httpx.Client, email: str, password: str) -> None:
+def run(http: httpx.Client, logs: httpx.Client, email: str, password: str) -> None:
     name = f"Smoke {uuid4().hex[:8]}"  # enolično ime, da se lahko zažene večkrat
 
     def step(title, function, *args):
@@ -231,6 +262,7 @@ def run(http: httpx.Client, email: str, password: str) -> None:
     step("ponovljena prodaja brez novega premika", repeat_sale, http, machine_id, key, sale)
     step("alarm LOW_STOCK", wait_for_low_stock_alert, http, machine_id)
     step("e-posta LOW_STOCK", smoke_email.check_low_stock_email, http, name, name)
+    step("dnevniki prodaje v log-service", check_sale_logs, logs, sale["saleId"])
     step("umik z zalogo: 409", retire_with_stock_is_rejected, http, machine_id)
     sale_id = step("odprta uskladitev", open_reconciliation, http, machine_id, key, product)
     step(
@@ -247,15 +279,25 @@ def run(http: httpx.Client, email: str, password: str) -> None:
 def main(transport: httpx.BaseTransport | None = None) -> int:
     email = os.environ.get("BOOTSTRAP_OPERATOR_EMAIL")
     password = os.environ.get("BOOTSTRAP_OPERATOR_PASSWORD")
-    if not email or not password:
-        print("Nastavi BOOTSTRAP_OPERATOR_EMAIL in BOOTSTRAP_OPERATOR_PASSWORD (iz .env).")
+    log_token = os.environ.get("LOG_SERVICE_TOKEN")
+    if not email or not password or not log_token:
+        print(
+            "Nastavi BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD in LOG_SERVICE_TOKEN"
+            " (iz .env)."
+        )
         return 1
     gateway = os.environ.get("GATEWAY_URL", "http://localhost:8080")
+    log_headers = {"X-Service-Token": log_token}
 
     # transport v testih nadomesti pravi gateway (httpx.MockTransport)
-    with httpx.Client(base_url=gateway, timeout=15.0, transport=transport) as http:
+    with (
+        httpx.Client(base_url=gateway, timeout=15.0, transport=transport) as http,
+        httpx.Client(
+            base_url=LOG_SERVICE_URL, headers=log_headers, timeout=30.0, transport=transport
+        ) as logs,
+    ):
         try:
-            run(http, email, password)
+            run(http, logs, email, password)
         except SmokeError as error:
             print(f"FAIL {error}")
             return 1

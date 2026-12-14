@@ -268,7 +268,7 @@ Log-service je izjema: ima natanko tri klice, ki jih predpisuje naloga (`POST`, 
 
 ## 12. Beleženje in log-service
 
-Načrt (implementacija v #194–#198). Dnevniški zapisi vseh komponent potujejo prek RabbitMQ do log-service, ki jih shrani v svojo bazo. Pravila beleženja so v [01 §8](01-arhitektura.md#8-skupne-konvencije). Poti log-service nemajo predpone `/v1` (izjema, ki jo predpisuje naloga).
+Dnevniški zapisi vseh komponent potujejo prek RabbitMQ do log-service, ki jih shrani v svojo bazo. Pravila beleženja so v [01 §8](01-arhitektura.md#8-skupne-konvencije). Poti log-service nemajo predpone `/v1` (izjema, ki jo predpisuje naloga).
 
 ### 12.1 Sporočilo
 
@@ -329,7 +329,7 @@ Manjkajoč URL ali korelacijski ID se izpiše kot `-`.
 | `LOG_AMQP_ENABLED` | komponente | `true` v Compose, `false` v enotskih testih | vklop prenosa v RabbitMQ; stdout ostane |
 | `LOG_LEVEL` | komponente | `INFO` | najnižja stopnja zapisa |
 | `LOG_SERVICE_TOKEN` | log-service, klicatelji (skripte, demo) | — | notranji žeton za `/logs` |
-| `LOG_DB_PASSWORD` | log-service | — | geslo baze `log-db` |
+| `LOG_DB_PASSWORD`, `LOG_DB_APP_PASSWORD` | log-service | — | geslo lastnika baze `log-db` (migracije) in izvajalne vloge `log_app` |
 
 Vrednosti niso v repozitoriju; vzorec je v `.env.example`.
 
