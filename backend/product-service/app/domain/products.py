@@ -1,5 +1,6 @@
 """Poslovna pravila izdelkov (docs/03 §6, docs/01 §6.5)."""
 
+import logging
 from enum import StrEnum
 from uuid import UUID
 
@@ -9,6 +10,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.clients.sales import SalesClient
 from app.core.errors import ApiError
 from app.repository.models import Category, Product
+
+logger = logging.getLogger("app.products")
 
 
 class ProductStatus(StrEnum):
@@ -57,6 +60,7 @@ def create_product(session: Session, data: dict) -> Product:
     product = Product(**data, status=ProductStatus.ACTIVE)
     session.add(product)
     session.commit()
+    logger.info("Product created productId=%s", product.id)
     return get_product(session, product.id)
 
 
@@ -90,6 +94,7 @@ def archive_product(session: Session, product_id: UUID, sales: SalesClient) -> N
         )
     product.status = ProductStatus.ARCHIVED
     session.commit()
+    logger.info("Product archived productId=%s", product.id)
 
 
 def _check_category_exists(session: Session, category_id: UUID) -> None:

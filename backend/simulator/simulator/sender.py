@@ -2,11 +2,13 @@
 
 import logging
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import httpx
 
 from simulator.queue import EventQueue
 
+TRACE_HEADER = "X-Trace-Id"
 SALES_PATH = "/api/v1/device/sales"
 MEASUREMENTS_PATH = "/api/v1/device/measurements"
 
@@ -33,11 +35,11 @@ class Sender:
 
     @property
     def pending(self) -> list[tuple[str, str, dict]]:
-        return [(path, key, event) for _, path, key, event in self.queue.pending()]
+        return [(path, key, event) for _, path, key, event, _ in self.queue.pending()]
 
     def add(self, path: str, machine_key: str, event: dict) -> None:
-        """Dogodek se zapiše na disk, še preden se prvič pošlje."""
-        self.queue.add(path, machine_key, event)
+        """Dogodek se zapiše na disk, še preden se prvič pošlje, skupaj s svojim trace id."""
+        self.queue.add(path, machine_key, event, str(uuid4()))
 
     def flush(self, now: datetime | None = None) -> None:
         """Pošlje dogodke po vrsti. 2xx in trajno zavrnjeni odidejo iz vrste. Ob napaki, ki jo
@@ -45,20 +47,23 @@ class Sender:
         now = now or datetime.now(UTC)
         if self.retry_at and now < self.retry_at:
             return
-        for event_id, path, machine_key, event in self.queue.pending():
-            status = self.post(path, machine_key, event)
+        for event_id, path, machine_key, event, trace_id in self.queue.pending():
+            status, trace_id = self.post(path, machine_key, event, trace_id)
+            context = self.log_context(path, trace_id)
             if should_retry(status):
-                self.wait_after_failure(now, path, status)
+                self.wait_after_failure(now, path, status, context)
                 return
             if status >= 400:
-                logger.warning("%s rejected with %s: %s", path, status, event)
+                logger.warning("%s rejected with %s", path, status, extra=context)
             else:
-                logger.info("%s -> %s", path, status)
+                logger.info("%s -> %s", path, status, extra=context)
             self.queue.remove(event_id)
         self.failures = 0
         self.retry_at = None
 
-    def wait_after_failure(self, now: datetime, path: str, status: int | None) -> None:
+    def wait_after_failure(
+        self, now: datetime, path: str, status: int | None, context: dict
+    ) -> None:
         self.failures += 1
         delay = min(FIRST_DELAY_SECONDS * 2 ** (self.failures - 1), MAX_DELAY_SECONDS)
         self.last_attempt = now
@@ -69,12 +74,21 @@ class Sender:
             status or "no connection",
             len(self.queue.pending()),
             delay,
+            extra=context,
         )
 
-    def post(self, path: str, machine_key: str, event: dict) -> int | None:
-        """Statusna koda ali None, če gateway ni dosegljiv."""
+    def post(
+        self, path: str, machine_key: str, event: dict, trace_id: str
+    ) -> tuple[int | None, str]:
+        """(statusna koda ali None, če gateway ni dosegljiv; trace id). Če gateway poslanega
+        trace id ne sprejme, vrne svojega; zabeleži se prejeti."""
+        headers = {"X-Machine-Key": machine_key, TRACE_HEADER: trace_id}
         try:
-            response = self.http.post(path, json=event, headers={"X-Machine-Key": machine_key})
-            return response.status_code
+            response = self.http.post(path, json=event, headers=headers)
+            return response.status_code, response.headers.get(TRACE_HEADER) or trace_id
         except httpx.HTTPError:
-            return None
+            return None, trace_id
+
+    def log_context(self, path: str, trace_id: str) -> dict:
+        """Polja zapisa po pogodbi (docs/03 §12): correlation, metoda in URL gatewaya."""
+        return {"trace_id": trace_id, "method": "POST", "url": str(self.http.base_url.join(path))}

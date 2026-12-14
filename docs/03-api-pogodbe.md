@@ -326,7 +326,7 @@ Manjkajoč URL ali korelacijski ID se izpiše kot `-`.
 | `RABBITMQ_PORT` | vse komponente | — | vrata brokerja |
 | `RABBITMQ_LOG_USER`, `RABBITMQ_LOG_PASSWORD` | komponente | — | uporabnik, ki sme samo objavljati na `vending.logs` |
 | `RABBITMQ_LOG_CONSUMER_USER`, `RABBITMQ_LOG_CONSUMER_PASSWORD` | log-service | — | uporabnik, ki sme samo brati `vending.logs.q` |
-| `LOG_AMQP_ENABLED` | komponente | `true` v Compose, `false` v enotskih testih | vklop prenosa v RabbitMQ; stdout ostane |
+| `LOG_AMQP_ENABLED` | komponente, simulator | `true` v Compose, `false` v enotskih testih in v simulatorju | vklop prenosa v RabbitMQ; stdout ostane |
 | `LOG_LEVEL` | komponente | `INFO` | najnižja stopnja zapisa |
 | `LOG_SERVICE_TOKEN` | log-service, klicatelji (skripte, demo) | — | notranji žeton za `/logs` |
 | `LOG_DB_PASSWORD`, `LOG_DB_APP_PASSWORD` | log-service | — | geslo lastnika baze `log-db` (migracije) in izvajalne vloge `log_app` |

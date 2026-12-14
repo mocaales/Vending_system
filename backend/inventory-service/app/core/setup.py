@@ -1,6 +1,8 @@
 """Poveže dele predloge `core` z aplikacijo FastAPI."""
 
 import logging
+import time
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -29,7 +31,10 @@ def setup_core(app: FastAPI) -> None:
 
 async def trace_requests(request: Request, call_next):
     """Za vsako zahtevo: nastavi trace id, ujame nepričakovane napake (500) in zapiše dnevnik."""
-    token = start_trace(request.headers.get(TRACE_HEADER))
+    # brez poizvedbenega niza (docs/03 §12.1); zakodiran, da presledek ne razbije vrstice
+    url = quote(str(request.url.replace(query="")), safe=":/")
+    token = start_trace(request.headers.get(TRACE_HEADER), request.method, url)
+    start = time.perf_counter()
     try:
         try:
             response = await call_next(request)
@@ -38,8 +43,27 @@ async def trace_requests(request: Request, call_next):
             response = error_response(500, "INTERNAL_ERROR", "Unexpected server error.")
 
         response.headers[TRACE_HEADER] = current_trace_id()
-        if not request.url.path.startswith("/health"):
-            logger.info("%s %s -> %s", request.method, request.url.path, response.status_code)
+        duration = round((time.perf_counter() - start) * 1000)
+        logger.log(
+            access_level(request.url.path, response.status_code),
+            "%s %s -> %s (%d ms)",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration,
+        )
         return response
     finally:
         end_trace(token)
+
+
+def access_level(path: str, status: int) -> int:
+    """5xx ERROR, 4xx WARN (razen 404), sicer INFO; zdravje in specifikacija samo DEBUG, da
+    Docker healthcheck ne zasuje dnevnika."""
+    if path.startswith(("/health/", "/openapi.json")):
+        return logging.DEBUG
+    if status >= 500:
+        return logging.ERROR
+    if status >= 400 and status != 404:
+        return logging.WARNING
+    return logging.INFO

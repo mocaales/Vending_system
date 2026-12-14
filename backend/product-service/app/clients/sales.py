@@ -1,5 +1,7 @@
 """Odjemalec za Sales Service (Aleš): preverjanje odprtih uskladitev pred arhiviranjem izdelka."""
 
+import logging
+import time
 from functools import cache
 from uuid import UUID
 
@@ -8,6 +10,8 @@ import httpx
 from app.core.config import own_service_token, sales_url
 from app.core.errors import ApiError
 from app.core.trace import TRACE_HEADER, current_trace_id
+
+logger = logging.getLogger("app.clients.sales")
 
 
 class SalesClient:
@@ -27,15 +31,25 @@ class SalesClient:
             "reconciliation": "NEEDS_RECONCILIATION",
             "limit": 1,
         }
+        start = time.perf_counter()
         try:
             response = self.http.get(
                 "/v1/sales", params=params, headers={TRACE_HEADER: current_trace_id()}
             )
+            logger.info("Sales GET /v1/sales -> %s (%d ms)", response.status_code, ms(start))
             response.raise_for_status()
             return len(response.json()["items"]) > 0
-        except (httpx.HTTPError, ValueError, KeyError):
+        except (httpx.HTTPError, ValueError, KeyError) as error:
             # Sales ne odgovori ali odgovori napačno: izdelek ostane aktiven, odjemalec ponovi.
+            logger.warning(
+                "Sales GET /v1/sales failed: %s (%d ms)", type(error).__name__, ms(start)
+            )
             raise ApiError(503, "DEPENDENCY_UNAVAILABLE", "Sales is not reachable.") from None
+
+
+def ms(start: float) -> int:
+    """Milisekunde od `start` (time.perf_counter)."""
+    return round((time.perf_counter() - start) * 1000)
 
 
 @cache

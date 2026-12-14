@@ -216,8 +216,8 @@ def test_queue_lines_group_by_service_for_one_correlation_id():
 def test_missing_services_are_named_for_the_demo_output():
     lines = {"gateway": ["a"], "sales-service": ["b"]}
 
-    assert demo.missing_services(lines) == ["inventory-service", "product-service"]
-    assert demo.missing_services({}) == list(demo.LOG_SERVICES)
+    assert demo.missing_services(lines) == ["inventory-service"]
+    assert demo.missing_services({}) == list(demo.SALE_LOG_SERVICES)
 
 
 def test_log_service_is_reached_on_the_host_even_with_env_loaded(monkeypatch):

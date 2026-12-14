@@ -1,5 +1,7 @@
 """Polnitev predala, enkrat na refillId (docs/03 §7, docs/01 §6.4)."""
 
+import logging
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,8 @@ from app.domain.stock import (
     lock_or_create,
 )
 from app.repository.models import Refill, Slot
+
+logger = logging.getLogger("app.refill")
 
 MAX_QUANTITY = 1000  # največ kosov v enem predalu
 
@@ -61,6 +65,14 @@ def refill_slot(
         # Sočasen klic z istim refillId je bil hitrejši: naše spremembe se zavržejo.
         session.rollback()
         return _replay(session, session.get(Refill, data["refill_id"]), data), False
+    logger.info(
+        "Slot refilled machineId=%s slot=%s refillId=%s quantity=%d now=%d",
+        data["machine_id"],
+        data["slot"],
+        data["refill_id"],
+        data["quantity"],
+        stock.quantity,
+    )
     return stock, True
 
 

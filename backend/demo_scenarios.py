@@ -70,7 +70,7 @@ REPOSITORY = Path(__file__).parents[1]  # docker compose najde docker-compose.ym
 RECOVERY_SECONDS = 120  # Sales ponavlja zmanjšanje z naraščajočim zamikom (5 s, 10 s, 20 s ...)
 MAILPIT_URL = os.environ.get("MAILPIT_URL", "http://localhost:8025").rstrip("/")
 LOG_QUEUE = "vending.logs.q"
-LOG_SERVICES = ("gateway", "sales-service", "inventory-service", "product-service")
+SALE_LOG_SERVICES = ("gateway", "sales-service", "inventory-service")  # veriga prodaje
 JAVA_SERVICES = ("machine-service", "monitoring-service", "sales-service")
 PEEK_LIMIT = 1000  # RabbitMQ management API zavrne večje count
 ATTEMPTS = 5  # poskusi, da Inventory ustavimo pred outboxom Sales (ta pregleda vsako sekundo)
@@ -533,7 +533,7 @@ def queue_lines(messages: list[dict], correlation_id: str) -> dict[str, list[str
 
 
 def missing_services(lines: dict[str, list[str]]) -> list[str]:
-    return [name for name in LOG_SERVICES if name not in lines]
+    return [name for name in SALE_LOG_SERVICES if name not in lines]
 
 
 def log_service_url() -> str:
@@ -642,8 +642,7 @@ def logging_scenario(http: httpx.Client) -> None:
     token = os.environ.get("LOG_SERVICE_TOKEN", "")
     if log_service_available(url, token):
         say("log-service dosegljiv: uvoz iz RabbitMQ, iskanje po korelaciji, brisanje")
-        expected = ["gateway", "sales-service"]
-        logs_from_log_service(url, token, trace, expected)
+        logs_from_log_service(url, token, trace, list(SALE_LOG_SERVICES))
         return
 
     say("log-service ni dosegljiv: berem vrsto vending.logs.q prek RabbitMQ API")
@@ -655,7 +654,7 @@ def logging_scenario(http: httpx.Client) -> None:
             say(f"{service:<18} {line[:150]}")
     missing = missing_services(lines)
     if missing:
-        say(f"brez zapisov: {', '.join(missing)} (product/inventory čakata #196)")
+        say(f"brez zapisov: {', '.join(missing)}")
 
 
 def rabbit_down(http: httpx.Client) -> None:

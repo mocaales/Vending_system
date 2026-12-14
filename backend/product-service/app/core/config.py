@@ -2,6 +2,8 @@
 
 import os
 
+SERVICE_NAME = "product-service"  # ime v dnevniških zapisih (docs/03 §12)
+
 # Ime klicatelja -> spremenljivka okolja z njegovim notranjim žetonom (glava X-Service-Token).
 SERVICE_TOKEN_VARIABLES = {
     "gateway": "GATEWAY_SERVICE_TOKEN",
@@ -38,6 +40,24 @@ def jwt_secret() -> str:
     if len(secret.encode()) < 32:
         raise RuntimeError("JWT_SECRET must contain at least 32 bytes.")
     return secret
+
+
+def log_level() -> str:
+    """Najnižja stopnja zapisa (LOG_LEVEL); neznana vrednost pomeni INFO."""
+    level = os.environ.get("LOG_LEVEL", "INFO").upper()
+    return level if level in ("DEBUG", "INFO", "WARN", "WARNING", "ERROR") else "INFO"
+
+
+def rabbitmq_log_settings() -> dict | None:
+    """Prenos zapisov v RabbitMQ (docs/03 §12.4); None, če LOG_AMQP_ENABLED ni true."""
+    if os.environ.get("LOG_AMQP_ENABLED", "false").lower() != "true":
+        return None
+    return {
+        "host": os.environ.get("RABBITMQ_HOST", "rabbitmq"),
+        "port": int(os.environ.get("RABBITMQ_PORT", "5672")),
+        "user": os.environ.get("RABBITMQ_LOG_USER", ""),
+        "password": os.environ.get("RABBITMQ_LOG_PASSWORD", ""),
+    }
 
 
 def service_tokens() -> dict[str, str]:

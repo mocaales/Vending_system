@@ -38,7 +38,8 @@ import smoke_email
 
 WAIT_SECONDS = 60  # outboxi (Sales, Inventory) delujejo v ozadju, zato koraki počakajo
 LOG_SERVICE_URL = "http://127.0.0.1:8090"  # log-service na gostitelju (docs/03 §12.5)
-SALE_LOG_SERVICES = {"gateway", "sales-service"}  # zapisi prodaje, ki morajo priti v log-service
+# zapisi prodaje z istim correlation ID, ki morajo priti v log-service
+SALE_LOG_SERVICES = {"gateway", "sales-service", "inventory-service"}
 
 
 class SmokeError(Exception):

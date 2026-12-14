@@ -1,5 +1,6 @@
 """Izdelki /v1/products (issue #19). Sales je nadomeščen z lažnim strežnikom."""
 
+import logging
 from uuid import uuid4
 
 import httpx
@@ -251,6 +252,29 @@ def test_archive_when_sales_is_down(client, category_id, sales):
     assert response.status_code == 503
     assert response.json()["code"] == "DEPENDENCY_UNAVAILABLE"
     assert client.get(f"/v1/products/{product_id}", headers=OPERATOR).json()["status"] == "ACTIVE"
+
+
+def test_create_archive_and_sales_call_are_logged(client, category_id, sales, caplog):
+    caplog.set_level(logging.INFO)
+    product_id = create(client, category_id).json()["id"]
+
+    client.delete(f"/v1/products/{product_id}", headers=OPERATOR | {"X-Trace-Id": "arch-1"})
+    sales["down"] = True
+    client.delete(f"/v1/products/{product_id}", headers=OPERATOR)  # že arhiviran: Sales ni klican
+    other = create(client, category_id).json()["id"]
+    client.delete(f"/v1/products/{other}", headers=OPERATOR | {"X-Trace-Id": "arch-2"})
+
+    logged = [(r.trace_id, r.levelname, r.getMessage()) for r in caplog.records]
+    assert any(m == f"Product created productId={product_id}" for _, _, m in logged)
+    assert ("arch-1", "INFO", f"Product archived productId={product_id}") in logged
+    assert any(
+        t == "arch-1" and level == "INFO" and m.startswith("Sales GET /v1/sales -> 200 (")
+        for t, level, m in logged
+    )
+    assert any(
+        t == "arch-2" and level == "WARNING" and m.startswith("Sales GET /v1/sales failed")
+        for t, level, m in logged
+    )
 
 
 def test_archive_unknown_product(client, sales):

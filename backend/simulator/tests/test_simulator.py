@@ -3,6 +3,8 @@
 import json
 import logging
 import random
+import re
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -12,6 +14,7 @@ import pytest
 from simulator.config import ConfigError, load_machines, parse_settings
 from simulator.device import Simulator
 from simulator.events import measurement_event, sale_event
+from simulator.logs import LineFormatter
 from simulator.queue import EventQueue
 from simulator.sender import MAX_DELAY_SECONDS, MEASUREMENTS_PATH, SALES_PATH, Sender
 
@@ -34,7 +37,8 @@ MACHINE = {
 def gateway(tmp_path):
     """Lažni gateway: zapiše prejete dogodke; `status` je odgovor, `down` pomeni brez odgovora.
     Vrsta pošiljatelja je v datoteki `queue`, kot v zabojniku."""
-    fake = {"received": [], "status": 201, "down": False, "queue": tmp_path / "queue.db"}
+    fake = {"received": [], "traces": [], "status": 201, "down": False, "reply_trace": None}
+    fake["queue"] = tmp_path / "queue.db"
 
     def handle(request: httpx.Request) -> httpx.Response:
         if fake["down"]:
@@ -42,7 +46,9 @@ def gateway(tmp_path):
         fake["received"].append(
             (request.url.path, request.headers["X-Machine-Key"], json.loads(request.content))
         )
-        return httpx.Response(fake["status"], json={})
+        fake["traces"].append(request.headers.get("X-Trace-Id"))
+        trace_id = fake["reply_trace"] or request.headers.get("X-Trace-Id", "")
+        return httpx.Response(fake["status"], json={}, headers={"X-Trace-Id": trace_id})
 
     fake["http"] = httpx.Client(base_url="http://gateway", transport=httpx.MockTransport(handle))
     fake["sender"] = Sender(fake["http"], EventQueue(fake["queue"]))
@@ -149,6 +155,89 @@ def test_rejected_event_is_removed_and_logged(gateway, status, caplog):
     assert f"rejected with {status}" in caplog.text
 
 
+# --- sled X-Trace-Id (#200) ---------------------------------------------------------------
+
+LINE = re.compile(
+    r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} (INFO|WARN|ERROR|DEBUG) \S+"
+    r" Correlation: \S+ \[simulator [^\]]+\] - .+$"
+)
+
+
+def test_event_keeps_its_trace_id_on_retry_and_after_restart(gateway):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+    gateway["status"] = 503
+    gateway["sender"].flush(NOW)
+
+    gateway["status"] = 201
+    restarted = Sender(gateway["http"], EventQueue(gateway["queue"]))
+    restarted.flush(NOW)
+
+    first, second = gateway["traces"]
+    assert UUID(first)
+    assert second == first
+
+
+def test_each_event_gets_its_own_trace_id(gateway):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "2"})
+
+    gateway["sender"].flush()
+
+    assert len(set(gateway["traces"])) == 2
+
+
+def test_log_line_has_correlation_and_gateway_url(gateway, caplog):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+
+    with caplog.at_level(logging.INFO, logger="simulator"):
+        gateway["sender"].flush()
+
+    line = LineFormatter("simulator").format(caplog.records[-1])
+    assert LINE.match(line)
+    trace_id = gateway["traces"][0]
+    assert f" INFO http://gateway{SALES_PATH} Correlation: {trace_id} [simulator " in line
+
+
+def test_trace_id_returned_by_gateway_is_logged(gateway, caplog):
+    gateway["reply_trace"] = "from-gateway"
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
+
+    with caplog.at_level(logging.INFO, logger="simulator"):
+        gateway["sender"].flush()
+
+    assert caplog.records[-1].trace_id == "from-gateway"
+
+
+def test_rejected_event_body_is_not_logged(gateway, caplog):
+    gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "secret-body"})
+    gateway["status"] = 422
+
+    with caplog.at_level(logging.INFO, logger="simulator"):
+        gateway["sender"].flush()
+
+    assert "secret-body" not in caplog.text
+
+
+def test_queue_from_older_version_gets_trace_ids(gateway, tmp_path):
+    path = tmp_path / "old-queue.db"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE events ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, machine_key TEXT, body TEXT)"
+    )
+    old.execute(
+        "INSERT INTO events (path, machine_key, body) VALUES (?, ?, ?)",
+        (SALES_PATH, "mk_secret", json.dumps({"saleId": "1"})),
+    )
+    old.commit()
+    old.close()
+
+    Sender(gateway["http"], EventQueue(path)).flush()
+
+    assert gateway["received"] == [(SALES_PATH, "mk_secret", {"saleId": "1"})]
+    assert re.fullmatch(r"[A-Za-z0-9._-]{1,64}", gateway["traces"][0])
+
+
 # --- trajna vrsta (#156) -------------------------------------------------------------------
 
 
@@ -174,7 +263,7 @@ def test_event_is_stored_before_first_send(gateway):
     gateway["sender"].add(SALES_PATH, "mk_secret", {"saleId": "1"})
 
     # brez flush (npr. proces se ustavi takoj po nastanku dogodka)
-    assert [event for _, _, _, event in EventQueue(gateway["queue"]).pending()] == [{"saleId": "1"}]
+    assert [row[3] for row in EventQueue(gateway["queue"]).pending()] == [{"saleId": "1"}]
 
 
 def test_retry_waits_with_growing_capped_delay(gateway):

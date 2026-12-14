@@ -83,3 +83,4 @@ class AlertReport(Base):
     version: Mapped[int] = mapped_column(BigInteger)  # narašča ob vsaki spremembi seznama
     slots: Mapped[list] = mapped_column(JSONB)  # [{slotCode, productId, quantity, ...}]
     sent_version: Mapped[int] = mapped_column(BigInteger)
+    trace_id: Mapped[str | None] = mapped_column(String(64))  # X-Trace-Id zadnje spremembe
