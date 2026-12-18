@@ -34,3 +34,4 @@ frontend/playwright/.cache/
 .idea/
 .vscode/
 *.swp
+.neon
