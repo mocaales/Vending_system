@@ -14,6 +14,7 @@ Kdo kaj dela in kdaj. Delovanje: [01-arhitektura.md](01-arhitektura.md). Končne
 | Podatki | tri baze: avtomati, predali, ključi; meritve, alarmi, pragovi, e-poštni outbox; prodaje, dnevni zaključki, outbox zmanjšanj; migracije Flyway |
 | Opravila | preverjanje `OFFLINE` in `DOOR_OPEN`, pošiljanje e-pošte, pošiljanje `decrease` Inventory |
 | Od drugih | Inventory: `LOW_STOCK`, zaloga avtomata (umik), predal in `decrease` (Sales); Product: `GET /products/{id}` (Sales, e-pošta Monitoringa) |
+| Monitor (Naloga 5) | `backend/status-monitor-ales/` (Spring Boot, Render, baza Neon); pošiljanje heartbeatov iz Machine, Monitoring in Sales; issue #221, #224, #227 |
 | Drugi potrebujejo | pogodba Machine (M1-1), pogodba `POST /alerts` in shema meritve (M1-4), shema dogodka prodaje (M1-5, simulator), `GET /sales` s filtrom `reconciliation` (Product) |
 
 ## Nejc Cekuta: Product, Inventory, simulator, skripte, del Web UI
@@ -30,6 +31,7 @@ Kdo kaj dela in kdaj. Delovanje: [01-arhitektura.md](01-arhitektura.md). Končne
 | Podatki | dve bazi: izdelki, kategorije; zaloga predalov, serije, premiki, outbox nizke zaloge; migracije Alembic; log-service ima svojo bazo `log-db` |
 | Opravila | pošiljanje `LOW_STOCK` Monitoringu |
 | Od drugih | Machine (avtomat, predali), Monitoring (`POST /alerts`), Sales (`GET /sales`, odprte uskladitve), gateway (simulator, Web UI) |
+| Monitor (Naloga 5) | `backend/status-monitor-nejc/` (FastAPI, Render, baza Neon); pošiljanje heartbeatov iz Product, Inventory in log-service; demo scenarij; issue #222, #225, #228, #231 |
 | Drugi potrebujejo | `GET /products/{id}` (M1-2), branje predala in `decrease` (M1-3), `GET /inventory/{machineId}` (Machine) |
 
 ## Darko Sever: Frontend (Web UI, Frontend API in API Gateway)
@@ -42,6 +44,7 @@ Kdo kaj dela in kdaj. Delovanje: [01-arhitektura.md](01-arhitektura.md). Končne
 | Web UI | javni zemljevid, prijava, nadzorna plošča, urejanje avtomatov s ključi, alarmov in pragov, operaterjev (vključno z ponastavitvijo gesla), dnevnih zaključkov in uskladitev; prikaz `STALE` in `UNAVAILABLE`. Izdelki, kategorije in zaloga so v Nejčevem delu Web UI |
 | Podatki | lastna baza z računi operaterjev; poslovnih zapisov gateway ne hrani |
 | Od drugih | pogodbe vseh petih storitev, preverjanje ključa avtomata |
+| Monitor (Naloga 5) | `backend/status-monitor-darko/` (Express, Render, baza Neon); pošiljanje heartbeatov iz gatewaya; stran »Stanje storitev« v Web UI; issue #223, #226, #229, #230 |
 | Drugi potrebujejo | modeli pogledov Frontend API (M1-6), `backend/gateway/openapi.yaml` (Web UI) |
 
 ## Skupna pravila
@@ -73,6 +76,7 @@ Nihče ne čaka na drugega člana. Vsaka storitev se razvija po pogodbah v [03](
 | M4 | prodajni tok od konca do konca; `backend/smoke_test.py` | Aleš, Nejc (gateway: Darko) |
 | M5 | opravila Monitoringa, e-pošta, nadzorna plošča, javni zemljevid, upravljanje operaterjev in zaključkov | Aleš; Darko |
 | M6 | zagon iz čistega okolja (`docker compose up --wait` in smoke test), ločena ponovna namestitev storitve | vsi |
+| M10 | Oblak in spremljanje delovanja (Naloga 5): pogodba (#220), trije monitorji v oblaku (#221–#226), pošiljanje iz sedmih komponent (#227–#229), stran »Stanje storitev« (#230), demo (#231) | Aleš (#220, #221, #224, #227), Nejc (#222, #225, #228, #231), Darko (#223, #226, #229, #230); pogodbo potrdijo vsi trije |
 
 ## Demonstracija
 
@@ -93,7 +97,7 @@ Nihče ne čaka na drugega člana. Vsaka storitev se razvija po pogodbah v [03](
 
 ## Sprejete odločitve
 
-Sprejela ekipa 2026-11-19; B7–B10 dodana 2026-12-11 (issue #193).
+Sprejela ekipa 2026-11-19; B7–B10 dodana 2026-12-11 (issue #193); B11–B13 dodane 2026-12-18 (issue #220).
 
 | ID | Odločitev |
 |---|---|
@@ -107,6 +111,9 @@ Sprejela ekipa 2026-11-19; B7–B10 dodana 2026-12-11 (issue #193).
 | B8 | Log-service razvija Nejc (Python 3.12, FastAPI, lastna baza `log-db`). Sprejema zapise iz RabbitMQ in jih izpostavi prek `POST`, `GET` in `DELETE /logs`. |
 | B9 | Log-service je na gostitelju dostopen samo na `127.0.0.1:8090`. Gateway ga izpostavi kot `/api/v1/logs…` samo za vlogo `ADMIN` (načrtovano, #201; lastnik Darko). |
 | B10 | RabbitMQ prenaša samo dnevniške zapise (exchange `vending.logs`). Poslovni klici ostanejo REST; Sales → Inventory ostane prek outboxa ([01 §2](01-arhitektura.md#2-načela)). |
+| B11 | Trije monitorji (`status-monitor-ales`, `status-monitor-nejc`, `status-monitor-darko`) imajo isto pogodbo ([03 §13](03-api-pogodbe.md#13-heartbeat-in-monitorji-načrtovano)). Vsak član razvije svojega v svojem oblaku, vsaka komponenta pošilja vsem trem. |
+| B12 | Monitorji se gostijo na Render (Docker slika), baza je Neon (PostgreSQL). Render Postgres ni izbran, ker brezplačna baza poteče po 30 dneh. |
+| B13 | Monitorji niso v lokalnem Compose. Komponente pošiljajo šele, ko so `HEARTBEAT_URL_*` in `HEARTBEAT_API_KEY` nastavljeni v `.env`; privzeto so prazni ([03 §13](03-api-pogodbe.md#13-heartbeat-in-monitorji-načrtovano)). |
 
 ## Dodatki h konceptu
 
