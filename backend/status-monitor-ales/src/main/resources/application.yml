@@ -1,0 +1,61 @@
+# A standalone cloud service (Render free: 512 MB). Required environment:
+# SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD, HEARTBEAT_API_KEY.
+server:
+  port: ${PORT:8000}
+  address: 0.0.0.0
+  # Behind the TLS proxy of the platform: redirects and the Swagger page must use https.
+  forward-headers-strategy: framework
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: 20
+      min-spare: 2
+    max-swallow-size: 64KB
+    max-http-form-post-size: 64KB
+
+spring:
+  application:
+    name: status-monitor-ales
+  main:
+    banner-mode: off
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:}
+    username: ${SPRING_DATASOURCE_USERNAME:}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      maximum-pool-size: 3
+      # Do not hold connections open: the free database suspends when idle and the pool must
+      # let it, and a cold database needs up to about 10 s to wake up.
+      minimum-idle: 0
+      idle-timeout: 30000
+      max-lifetime: 300000
+      connection-timeout: 10000
+  jdbc:
+    template:
+      query-timeout: 10s
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+heartbeat:
+  api-key: ${HEARTBEAT_API_KEY:}
+  expected-services: ${EXPECTED_SERVICES:machine-service,monitoring-service,sales-service,product-service,inventory-service,log-service,gateway}
+  down-after-seconds: ${DOWN_AFTER_SECONDS:90}
+  history-days: ${HISTORY_DAYS:7}
+  cors-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://localhost:5443}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /docs
+    # Swagger UI loads the committed contract, the same file as /openapi.json.
+    url: /openapi.json
+    disable-swagger-default-url: true
+    persist-authorization: true
+
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX,UTC} %-5level [%X{traceId:-}] %logger{36} - %msg%n"
