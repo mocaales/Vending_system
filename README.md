@@ -58,6 +58,16 @@ Napaka v eni komponenti opravilo ustavi z napako, ki našteje komponente, ki nis
 
 `lint`, `build` in `test` so obvezna preverjanja za združitev v `main`. Opravilo `smoke` (`docker compose up --wait`, `backend/export_openapi.py --check`, `backend/smoke_test.py`) teče ob vsakem PR in na `main`, a ni obvezno preverjanje. Deploya ni.
 
+## Monitorji v oblaku
+
+Vsak član ima svoj monitor delovanja storitev (Naloga 5). Pogodba: [docs/03 §13](docs/03-api-pogodbe.md#13-heartbeat-in-monitorji-načrtovano).
+
+| Monitor | Stanje storitev | Swagger |
+|---|---|---|
+| Aleš (Spring Boot, Render + Neon) | [/status](https://vending-system-qb3z.onrender.com/status) | [/docs](https://vending-system-qb3z.onrender.com/docs) |
+
+Na brezplačnem paketu se monitor brez prometa ustavi, zato prva zahteva lahko traja dlje. Lokalne storitve mu javljajo, ko sta v `.env` nastavljena `HEARTBEAT_URL_ALES` in `HEARTBEAT_API_KEY`.
+
 ## Lokalni zagon
 
 ```bash
