@@ -41,6 +41,15 @@ logging:
   level:
     root: ${LOG_LEVEL:INFO}
 
+# Heartbeat to the cloud monitors (issue #227); all empty = sending off.
+heartbeat:
+  url:
+    ales: ${HEARTBEAT_URL_ALES:}
+    nejc: ${HEARTBEAT_URL_NEJC:}
+    darko: ${HEARTBEAT_URL_DARKO:}
+  api-key: ${HEARTBEAT_API_KEY:}
+  interval-seconds: ${HEARTBEAT_INTERVAL_SECONDS:30}
+
 product-client:
   base-url: ${PRODUCT_URL:http://product-service:8000}
   service-token: ${SALES_SERVICE_TOKEN:}
