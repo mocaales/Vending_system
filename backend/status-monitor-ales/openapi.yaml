@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: Status Monitor API (Aleš)
+  version: 1.0.0
+  description: |
+    Heartbeat / Status Monitor. Components of the Vending System report that they work
+    (`POST /heartbeats`); this service stores the reports in its own PostgreSQL database and
+    shows what works. Contract: docs/03-api-pogodbe.md section 13; all three monitors of the
+    group return the same shapes.
+
+    Conventions:
+    - Field names are Slovenian (the course assignment); paths carry no `/v1` prefix.
+    - Times are ISO-8601 UTC with `Z`. `prejetOb` is set by the monitor, never by the sender.
+    - A service is `DOWN` if it never reported, its last heartbeat is older than `pragSekund`
+      (strictly more), or its last reported status is `DOWN`. The state is computed on read.
+    - Errors use `{code, message, traceId}`. Every validation problem (body, path, query) is
+      422 `VALIDATION_ERROR`. A database that is not reachable gives 503 `DEPENDENCY_UNAVAILABLE`.
+    - `POST /heartbeats` needs the header `X-Heartbeat-Key` (the **Authorize** button).
+servers:
+  - url: /
+    description: Same host as this document (works behind the HTTPS proxy of the platform).
+tags:
+  - name: Heartbeats
+    description: Reporting and reading heartbeats.
+  - name: Status
+    description: Current state of services.
+  - name: Health
+    description: Probes of the platform.
+paths:
+  /heartbeats:
+    post:
+      tags: [Heartbeats]
+      operationId: recordHeartbeat
+      summary: Record a heartbeat
+      description: |
+        Called remotely by the components of the group. The monitor stamps `prejetOb`.
+      security:
+        - HeartbeatKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatIn'
+            example:
+              imeStoritve: sales-service
+              status: UP
+              odzivniCasMs: 42
+      responses:
+        '201':
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeartbeatOut'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
+  /status:
+    get:
+      tags: [Status]
+      operationId: listStatus
+      summary: Current status of all services
+      description: |
+        All expected services (and every other service that ever reported), sorted by name.
+        A service that has not reported yet is `DOWN` with `zadnjiHeartbeat: null`.
+      responses:
+        '200':
+          description: Current status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusList'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
+  /status/{imeStoritve}:
+    get:
+      tags: [Status]
+      operationId: getStatus
+      summary: Details and time of the last heartbeat of one service
+      parameters:
+        - $ref: '#/components/parameters/ImeStoritve'
+      responses:
+        '200':
+          description: Details. An expected service that never reported has `DOWN` and nulls.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDetail'
+        '404':
+          $ref: '#/components/responses/ServiceNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
+  /heartbeats/{imeStoritve}:
+    get:
+      tags: [Heartbeats]
+      operationId: listHeartbeats
+      summary: History of heartbeats and response times of one service
+      description: Newest first. An expected service that never reported has an empty list.
+      parameters:
+        - $ref: '#/components/parameters/ImeStoritve'
+        - name: limit
+          in: query
+          description: Page size, 1 to 1000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: offset
+          in: query
+          description: Records to skip.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: One page of the history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeartbeatPage'
+        '404':
+          $ref: '#/components/responses/ServiceNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
+components:
+  securitySchemes:
+    HeartbeatKey:
+      type: apiKey
+      in: header
+      name: X-Heartbeat-Key
+      description: Shared key of the three monitors (HEARTBEAT_API_KEY).
+  parameters:
+    ImeStoritve:
+      name: imeStoritve
+      in: path
+      required: true
+      description: Service name.
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9-]{0,62}$'
+      example: sales-service
+  schemas:
+    ServiceState:
+      type: string
+      enum: [UP, DOWN]
+    HeartbeatIn:
+      type: object
+      additionalProperties: false
+      required: [imeStoritve, status, odzivniCasMs]
+      properties:
+        imeStoritve:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{0,62}$'
+        status:
+          $ref: '#/components/schemas/ServiceState'
+        odzivniCasMs:
+          type: integer
+          minimum: 0
+          maximum: 600000
+    HeartbeatOut:
+      type: object
+      required: [id, imeStoritve, status, odzivniCasMs, prejetOb]
+      properties:
+        id:
+          type: integer
+          format: int64
+        imeStoritve:
+          type: string
+        status:
+          $ref: '#/components/schemas/ServiceState'
+        odzivniCasMs:
+          type: integer
+        prejetOb:
+          type: string
+          format: date-time
+    HeartbeatPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeartbeatOut'
+        total:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+        offset:
+          type: integer
+    StatusEntry:
+      type: object
+      required: [imeStoritve, status, zadnjiHeartbeat, odzivniCasMs]
+      properties:
+        imeStoritve:
+          type: string
+        status:
+          $ref: '#/components/schemas/ServiceState'
+        zadnjiHeartbeat:
+          type: [string, 'null']
+          format: date-time
+        odzivniCasMs:
+          type: [integer, 'null']
+    StatusList:
+      type: object
+      required: [cas, pragSekund, storitve]
+      properties:
+        cas:
+          type: string
+          format: date-time
+          description: Time of the calculation.
+        pragSekund:
+          type: integer
+          description: DOWN_AFTER_SECONDS.
+        storitve:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusEntry'
+    StatusDetail:
+      type: object
+      required:
+        - imeStoritve
+        - status
+        - zadnjiHeartbeat
+        - odzivniCasMs
+        - zadnjiJavljeniStatus
+        - starostSekund
+        - pragSekund
+      properties:
+        imeStoritve:
+          type: string
+        status:
+          $ref: '#/components/schemas/ServiceState'
+        zadnjiHeartbeat:
+          type: [string, 'null']
+          format: date-time
+        odzivniCasMs:
+          type: [integer, 'null']
+        zadnjiJavljeniStatus:
+          oneOf:
+            - $ref: '#/components/schemas/ServiceState'
+            - type: 'null'
+        starostSekund:
+          type: [integer, 'null']
+          description: Age of the last heartbeat in whole seconds.
+        pragSekund:
+          type: integer
+    Error:
+      type: object
+      required: [code, message, traceId]
+      properties:
+        code:
+          type: string
+          examples: [VALIDATION_ERROR]
+        message:
+          type: string
+        traceId:
+          type: string
+  responses:
+    Unauthenticated:
+      description: Missing or wrong `X-Heartbeat-Key` (`UNAUTHENTICATED`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: Invalid body, path or query (`VALIDATION_ERROR`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceNotFound:
+      description: Name that is neither expected nor recorded (`SERVICE_NOT_FOUND`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    DependencyUnavailable:
+      description: Database not reachable (`DEPENDENCY_UNAVAILABLE`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
