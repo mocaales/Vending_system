@@ -264,7 +264,7 @@ Vsaka komponenta ima vsaj dve lastni točki GET, POST, PUT in DELETE. Prehodno u
 | Gateway | `/auth/me`, `/operators`, `/operators/{id}`, `/audit`, `/public/machines`, `/public/machines/{id}/availability`, `/public/products`, `/public/products/{id}/machines`, `/operator/dashboard`, `/operator/machines/{id}/overview` | `/auth/login`, `/operators` | `/auth/password`, `/operators/{id}`, `/operators/{id}/password` | `/auth/session`, `/operators/{id}` |
 | Log-service | `/logs/{datumOd}/{datumDo}` | `/logs` | — | `/logs` |
 
-Log-service je izjema: ima natanko tri klice, ki jih predpisuje naloga (`POST`, `GET` in `DELETE /logs`), in nima PUT; podrobnosti v [§12](#12-beleženje-in-log-service).
+Log-service je izjema: ima natanko tri klice, ki jih predpisuje naloga (`POST`, `GET` in `DELETE /logs`), in nima PUT; podrobnosti v [§12](#12-beleženje-in-log-service). Monitorji ([§13](#13-heartbeat-in-monitorji-načrtovano)) so izjema, ker njihove klice predpisuje naloga, zato za njih pravilo o pokritosti ne velja.
 
 ## 12. Beleženje in log-service
 
@@ -380,3 +380,80 @@ curl -s -o /dev/null -w "%{http_code}\n" -X DELETE http://127.0.0.1:8090/logs -H
 # brez žetona: 401 UNAUTHENTICATED
 curl -s http://127.0.0.1:8090/logs/2026-12-15/2026-12-15
 ```
+
+## 13. Heartbeat in monitorji (načrtovano)
+
+Vsaka komponenta (Machine, Monitoring, Sales, Product, Inventory, log-service in gateway) javlja, da deluje, trem monitorjem v oblaku: `status-monitor-ales` (Spring Boot), `status-monitor-nejc` (FastAPI) in `status-monitor-darko` (Express). Vsak član razvije svojega. Vsi trije imajo isto pogodbo, zato pošiljatelj ne loči med njimi. Poti nimajo predpone `/v1`, polja so v slovenščini, kot določa naloga. Monitorji niso del lokalnega Compose ([02 B13](02-razdelitev-dela.md#sprejete-odločitve)).
+
+### 13.1 Klici
+
+| Klic | Avtentikacija | Uspeh | Napake |
+|---|---|---|---|
+| `POST /heartbeats` | `X-Heartbeat-Key` | 201 `HeartbeatOut` | 401 `UNAUTHENTICATED`, 422 `VALIDATION_ERROR` |
+| `GET /status` | javno | 200 `StatusList` | 503 |
+| `GET /status/{imeStoritve}` | javno | 200 `StatusDetail` | 404 `SERVICE_NOT_FOUND` |
+| `GET /heartbeats/{imeStoritve}?limit&offset` | javno | 200 `{items, total, limit, offset}` | 404 `SERVICE_NOT_FOUND`, 422 |
+| `GET /health/live`, `GET /health/ready` | javno | 200 | `ready`: 503, če baza ni dosegljiva |
+| `GET /docs`, `GET /openapi.json` | javno | Swagger UI in specifikacija | — |
+
+Napake so v obliki `{code, message, traceId}` ([§2](#2-napake)).
+
+### 13.2 Modeli
+
+Telo `POST /heartbeats`:
+
+```json
+{ "imeStoritve": "sales-service", "status": "UP", "odzivniCasMs": 42 }
+```
+
+| Polje | Pravilo |
+|---|---|
+| `imeStoritve` | obvezno, `^[a-z0-9][a-z0-9-]{0,62}$` |
+| `status` | obvezno, `UP` ali `DOWN` |
+| `odzivniCasMs` | obvezno, celo število 0–600000 |
+
+- `HeartbeatOut`: `id`, `imeStoritve`, `status`, `odzivniCasMs`, `prejetOb`. Čas `prejetOb` (UTC, ISO-8601 z `Z`) določi monitor, ne pošiljatelj.
+- `StatusList`: `cas`, `pragSekund`, `storitve[]` z `imeStoritve`, `status`, `zadnjiHeartbeat`, `odzivniCasMs`; razvrščeno po imenu.
+- `StatusDetail`: polja iz seznama ter `zadnjiJavljeniStatus`, `starostSekund` in `pragSekund`.
+- Zgodovina: najnovejši najprej; `limit` 1–1000 (privzeto 100), `offset` ≥ 0 (privzeto 0). Elementi so heartbeati v obliki `HeartbeatOut`.
+
+### 13.3 Stanje storitve
+
+Storitev je `DOWN`, če velja karkoli od tega: heartbeata še ni bilo; zadnji je starejši od `DOWN_AFTER_SECONDS` (privzeto 90); zadnji javljeni status je `DOWN`. Sicer je `UP`. Stanje se izračuna ob branju.
+
+Pričakovane storitve: `machine-service`, `monitoring-service`, `sales-service`, `product-service`, `inventory-service`, `log-service`, `gateway`. V `GET /status` so vedno vse, tudi če se še niso javile (`DOWN`, `zadnjiHeartbeat: null`). Podrobnosti zanje vrnejo 200, zgodovina prazen seznam. 404 velja samo za ime, ki ni pričakovano in nima heartbeatov.
+
+### 13.4 Pravila pošiljatelja
+
+- Vsakih `HEARTBEAT_INTERVAL_SECONDS` (privzeto 30 s) in takoj po zagonu izmeri čas poizvedbe `SELECT 1` v lastni bazi: uspeh je `UP`, napaka `DOWN`, trajanje je `odzivniCasMs`.
+- Isto telo pošlje vsem nastavljenim monitorjem neodvisno, s časovno omejitvijo 10 s in brez ponavljanja; naslednji cikel je ponovitev.
+- Nedosegljiv monitor nikoli ne vpliva na zahteve, zagon ali `/health/*` storitve.
+- V dnevnik gre samo sprememba: WARN ob prvem neuspehu, INFO ob obnovi. Ključa ne zapiše.
+- Naslov monitorja v oblaku mora biti `https`, ker gre ključ v glavi. Java storitve javni naslov `http` preskočijo z opozorilom; `http` velja samo za lokalni monitor.
+
+### 13.5 Spremenljivke okolja
+
+| Spremenljivka | Kje | Privzeto | Namen |
+|---|---|---|---|
+| `HEARTBEAT_URL_ALES`, `HEARTBEAT_URL_NEJC`, `HEARTBEAT_URL_DARKO` | pošiljatelji | prazno | osnovni naslov monitorja brez poti; prazno = pošiljanje na ta monitor izklopljeno |
+| `HEARTBEAT_API_KEY` | pošiljatelji in monitorji | prazno | vrednost glave `X-Heartbeat-Key`; brez nje pošiljatelj ne pošilja, monitor se ne zažene |
+| `HEARTBEAT_INTERVAL_SECONDS` | pošiljatelji | 30 | razmik med cikli v sekundah |
+| `DOWN_AFTER_SECONDS` | monitorji | 90 | prag za `DOWN`; vrednost je v `pragSekund` |
+| `VITE_HEARTBEAT_URL_ALES`, `VITE_HEARTBEAT_URL_NEJC`, `VITE_HEARTBEAT_URL_DARKO` | gradnja Web UI | iz `HEARTBEAT_URL_*` | naslovi monitorjev za stran »Stanje storitev« |
+
+V `docker-compose.yml` so spremenljivke v skupnem bloku `x-heartbeat-env`. `HEARTBEAT_API_KEY` je samo v storitvah in monitorjih; Web UI ključa nikoli ne dobi, zato `VITE_*` spremenljivk za ključ ni. Vrednosti niso v repozitoriju; vzorec je v `.env.example`.
+
+### 13.6 Primer
+
+```bash
+# javljanje monitorju (naslov in ključ sta v okolju, nista v dokumentu)
+curl -sS -X POST "$HEARTBEAT_URL_ALES/heartbeats" \
+  -H "X-Heartbeat-Key: $HEARTBEAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"imeStoritve":"sales-service","status":"UP","odzivniCasMs":42}'
+
+# stanje vseh storitev (javno)
+curl -sS "$HEARTBEAT_URL_ALES/status"
+```
+
+Pravilen klic vrne 201 in `HeartbeatOut`; brez ključa ali z napačnim ključem 401.

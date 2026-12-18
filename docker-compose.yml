@@ -15,6 +15,16 @@ x-log-env: &log-env
   LOG_AMQP_ENABLED: "true"
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
 
+# Heartbeat proti monitorjem v oblaku (pogodba: docs/03 §13). Skupno vsem sedmim komponentam.
+# Prazen HEARTBEAT_URL_* pomeni izklopljeno pošiljanje, zato sklad in CI delujeta tudi brez monitorjev.
+# HEARTBEAT_API_KEY je samo v storitvah; Web UI ga nikoli ne dobi.
+x-heartbeat-env: &heartbeat-env
+  HEARTBEAT_URL_ALES: ${HEARTBEAT_URL_ALES:-}
+  HEARTBEAT_URL_NEJC: ${HEARTBEAT_URL_NEJC:-}
+  HEARTBEAT_URL_DARKO: ${HEARTBEAT_URL_DARKO:-}
+  HEARTBEAT_API_KEY: ${HEARTBEAT_API_KEY:-}
+  HEARTBEAT_INTERVAL_SECONDS: ${HEARTBEAT_INTERVAL_SECONDS:-30}
+
 services:
   machine-db:
     image: postgres:17-alpine
@@ -184,7 +194,7 @@ services:
     build: ./backend/machine-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      <<: *log-env
+      <<: [*log-env, *heartbeat-env]
       SPRING_DATASOURCE_URL: jdbc:postgresql://machine-db:5432/machine
       # Storitev teče z izvajalno vlogo (samo vrstice), Flyway ob zagonu migrira kot lastnik sheme.
       SPRING_DATASOURCE_USERNAME: machine_app
@@ -213,7 +223,7 @@ services:
     build: ./backend/monitoring-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      <<: *log-env
+      <<: [*log-env, *heartbeat-env]
       SPRING_DATASOURCE_URL: jdbc:postgresql://monitoring-db:5432/monitoring
       # Storitev teče z izvajalno vlogo (samo vrstice), Flyway ob zagonu migrira kot lastnik sheme.
       SPRING_DATASOURCE_USERNAME: monitoring_app
@@ -249,7 +259,7 @@ services:
     build: ./backend/sales-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      <<: *log-env
+      <<: [*log-env, *heartbeat-env]
       SPRING_DATASOURCE_URL: jdbc:postgresql://sales-db:5432/sales
       # Storitev teče z izvajalno vlogo (samo vrstice), Flyway ob zagonu migrira kot lastnik sheme.
       SPRING_DATASOURCE_USERNAME: sales_app
@@ -278,7 +288,7 @@ services:
     build: ./backend/product-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      <<: *log-env
+      <<: [*log-env, *heartbeat-env]
       # Storitev teče z izvajalno vlogo (samo vrstice), migracije ob zagonu tečejo kot lastnik sheme.
       DATABASE_URL: postgresql+psycopg://product_app:${PRODUCT_DB_APP_PASSWORD:?Nastavi PRODUCT_DB_APP_PASSWORD v .env}@product-db:5432/product
       MIGRATION_DATABASE_URL: postgresql+psycopg://product:${PRODUCT_DB_PASSWORD:?Nastavi PRODUCT_DB_PASSWORD v .env}@product-db:5432/product
@@ -306,7 +316,7 @@ services:
     build: ./backend/inventory-service
     environment:
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      <<: *log-env
+      <<: [*log-env, *heartbeat-env]
       # Storitev teče z izvajalno vlogo (samo vrstice), migracije ob zagonu tečejo kot lastnik sheme.
       DATABASE_URL: postgresql+psycopg://inventory_app:${INVENTORY_DB_APP_PASSWORD:?Nastavi INVENTORY_DB_APP_PASSWORD v .env}@inventory-db:5432/inventory
       MIGRATION_DATABASE_URL: postgresql+psycopg://inventory:${INVENTORY_DB_PASSWORD:?Nastavi INVENTORY_DB_PASSWORD v .env}@inventory-db:5432/inventory
@@ -343,6 +353,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://log_app:${LOG_DB_APP_PASSWORD:?Nastavi LOG_DB_APP_PASSWORD v .env}@log-db:5432/log
       MIGRATION_DATABASE_URL: postgresql+psycopg://log:${LOG_DB_PASSWORD:?Nastavi LOG_DB_PASSWORD v .env}@log-db:5432/log
+      <<: *heartbeat-env
       LOG_SERVICE_TOKEN: ${LOG_SERVICE_TOKEN:?Nastavi LOG_SERVICE_TOKEN v .env}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: "5672"
@@ -371,7 +382,7 @@ services:
       MIGRATION_DATABASE_URL: postgresql://gateway:${GATEWAY_DB_PASSWORD:?Nastavi GATEWAY_DB_PASSWORD v .env}@gateway-db:5432/gateway
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:?Nastavi GATEWAY_SERVICE_TOKEN v .env}
       JWT_SECRET: ${JWT_SECRET:?Nastavi JWT_SECRET v .env}
-      <<: *log-env
+      <<: [*log-env, *heartbeat-env]
       VIEW_STALE_MAX_SECONDS: ${VIEW_STALE_MAX_SECONDS:-300}
       BOOTSTRAP_OPERATOR_EMAIL: ${BOOTSTRAP_OPERATOR_EMAIL:-admin@vending.local}
       BOOTSTRAP_OPERATOR_PASSWORD: ${BOOTSTRAP_OPERATOR_PASSWORD:?Nastavi BOOTSTRAP_OPERATOR_PASSWORD v .env}
@@ -402,6 +413,9 @@ services:
       context: ./frontend
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+        VITE_HEARTBEAT_URL_ALES: ${HEARTBEAT_URL_ALES:-}
+        VITE_HEARTBEAT_URL_NEJC: ${HEARTBEAT_URL_NEJC:-}
+        VITE_HEARTBEAT_URL_DARKO: ${HEARTBEAT_URL_DARKO:-}
     ports:
       - "127.0.0.1:5173:5173"
     healthcheck:
@@ -421,6 +435,9 @@ services:
       context: ./frontend
       args:
         VITE_API_URL: https://localhost:8443
+        VITE_HEARTBEAT_URL_ALES: ${HEARTBEAT_URL_ALES:-}
+        VITE_HEARTBEAT_URL_NEJC: ${HEARTBEAT_URL_NEJC:-}
+        VITE_HEARTBEAT_URL_DARKO: ${HEARTBEAT_URL_DARKO:-}
     profiles: ["tls"]
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://127.0.0.1:5173"]

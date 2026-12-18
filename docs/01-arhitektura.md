@@ -378,10 +378,12 @@ Pet storitev, gateway in log-service ima vsak svojo bazo PostgreSQL v svojem zab
 | RabbitMQ | Aleš | RabbitMQ 4 | prenos dnevniških zapisov (exchange `vending.logs`, vrsta `vending.logs.q`); brez poslovnih dogodkov |
 | Log-service | Nejc | FastAPI | prevzem zapisov iz RabbitMQ v lastno bazo, iskanje in brisanje (`/logs`, [03 §12](03-api-pogodbe.md#12-beleženje-in-log-service)) |
 
+Trije monitorji (`status-monitor-ales`, `status-monitor-nejc`, `status-monitor-darko`; načrtovano) so zunanje komponente, vsak v oblaku svojega člana. Niso v lokalnem Compose. Vsaka od sedmih komponent jim vsakih 30 s javi `UP` ali `DOWN`; monitor stanje izračuna ob branju. Pogodba: [03 §13](03-api-pogodbe.md#13-heartbeat-in-monitorji-načrtovano).
+
 ## 2. Načela
 
 - Vsaka komponenta ima svojo bazo. Podatki druge komponente so dostopni samo prek njenega REST API-ja; sklici so ID-ji, tujih ključev med bazami ni.
-- Zunanji odjemalci (Web UI, simulator) dostopajo samo prek gatewaya; storitve in baze nimajo vrat na računalniku.
+- Zunanji odjemalci (Web UI, simulator) dostopajo samo prek gatewaya; storitve in baze nimajo vrat na računalniku. Izjema je javno branje monitorjev za stran »Stanje storitev« (načrtovano; monitorji so zunanje komponente, §1).
 - Na zahtevo druge storitve storitev odgovori iz svojih podatkov, brez nadaljnjih sinhronih klicev. Najdaljša veriga je gateway → storitev → storitev.
 - Preverjanje pred spremembo (umik avtomata, arhiviranje izdelka) ob nedosegljivi odvisnosti spremembo zavrne z 503.
 - Poslovni klici med komponentami ostanejo REST, sinhron ali prek outboxa (Sales → Inventory: trajen zapis v isti transakciji, delavec ga pošlje). RabbitMQ se uporablja samo za prenos dnevniških zapisov do log-service.
@@ -406,6 +408,7 @@ Pet storitev, gateway in log-service ima vsak svojo bazo PostgreSQL v svojem zab
 | Sales (Aleš) | Product, Inventory (Nejc) | ob sprejemu prodaje preveri izdelek in predal | 503, nič se ne shrani, simulator ponovi |
 | Sales (outbox) | Inventory (Nejc) | enkratno zmanjšanje zaloge po `saleId` | `PENDING`, ponavlja |
 | Simulator (Nejc) | Gateway (Darko) | meritve in prodaje | dogodek hrani in ponavlja |
+| Vsaka od sedmih komponent (načrtovano) | monitorji `status-monitor-*` (zunanji, oblak) | heartbeat `POST /heartbeats` ob zagonu in vsakih 30 s ([03 §13](03-api-pogodbe.md#13-heartbeat-in-monitorji-načrtovano)) | nič; zahteve ne čakajo na monitor, ponovitve ni |
 
 Vsaka komponenta kliče vsaj eno komponento drugega člana: Machine, Monitoring in Sales kličejo Nejčeve storitve, Product in Inventory Aleševe, gateway pa vse.
 
@@ -656,6 +659,7 @@ Odjava, sprememba gesla, ponastavitev gesla, sprememba vloge in deaktivacija pov
 | Geslo operaterja | operater; prvi operater iz okolja (`BOOTSTRAP_OPERATOR_PASSWORD`) | gateway; shranjen je samo zgoščen zapis, najmanj 12 znakov |
 | JWT operaterja | gateway ob prijavi, podpisan s HS256 in `JWT_SECRET` | gateway: podpis, rok, aktiven račun in `token_version`; vsaka poslovna storitev pri operaterski zahtevi: podpis, `exp`, `iat` in `sub` = `X-Operator-Id` |
 | Ključ avtomata (`X-Machine-Key`) | Machine ob ustvarjanju avtomata ali novem ključu, prikazan enkrat | gateway prek Machine; Sales in Monitoring preverita še `machineId` |
+| Ključ monitorja (`X-Heartbeat-Key`, načrtovano) | ekipa; en skupni ključ (`HEARTBEAT_API_KEY`) v okolju sedmih komponent in treh monitorjev, ne v repozitoriju | monitor pri `POST /heartbeats`; branje statusa (`GET`) je javno; ključa ni v Web UI |
 | Notranji žeton (`X-Service-Token`) | po en za vsako komponento, ki kliče druge (šest), v okolju | klicana storitev; dovoljeni klicatelji po poti so v [03](03-api-pogodbe.md) |
 
 Gateway ločuje štiri razrede poti: prijava (5 neuspešnih poskusov v 15 minutah, nato 429), javne (`/api/v1/public/*`), naprave (`/api/v1/device/*`, ključ avtomata) in operaterske (`/api/v1/operator/*`, `/api/v1/auth/*`, `/api/v1/operators` ter prehodne poti, JWT). Glave `X-Operator-Id`, `X-Machine-Id` in `X-Service-Token` odjemalca gateway zavrže. Prehodne poti ne izpostavijo `decrease`, `POST /alerts`, notranjih poti ter zapisov meritev in prodaj. JWT je podpisan s skupnim `JWT_SECRET`, ki je na voljo gatewayu in poslovnim storitvam; zato imetnik te skrivnosti lahko ustvari veljaven JWT. `token_version` in stanje računa preverja samo gateway, zato poslovna storitev sama ne zazna preklica do izteka žetona. Klici med storitvami brez operaterja, naprave in javne poti JWT ne uporabljajo. Vsaka komponenta pozna samo geslo svoje baze. Vsaka komponenta z bazo (pet poslovnih storitev, gateway in log-service) ima v bazi dve vlogi: migracijska vloga je lastnik sheme in jo uporabljajo samo migracije ob zagonu, storitev pa teče z izvajalno vlogo `<komponenta>_app`, ki ima samo `SELECT`, `INSERT`, `UPDATE` in `DELETE` na tabelah ter `USAGE` na sekvencah, brez `TRUNCATE`, DDL in lastništva. Izvajalno vlogo in njene pravice po vsaki migraciji idempotentno ustvari ali posodobi skript migracijske vloge, zato vzorec deluje na novem in obstoječem nosilcu, geslo izvajalne vloge pa je v `<KOMPONENTA>_DB_APP_PASSWORD`. Zunaj velja HTTPS, lokalno HTTP: TLS konča proxy `tls-proxy` (Caddy, profil `tls`, §10), ki naprej v omrežju Compose posreduje po HTTP; brez profila sistem teče samo prek HTTP. Skrivnosti so samo v okolju, ne v kodi in ne v dnevnikih. Gateway vsako ne-GET zahtevo prijavljenega operaterja, uspešno ali zavrnjeno, zapiše v revizijsko sled (tabela `audit_events`: kdo, kdaj, metoda, pot, status, `traceId`; brez teles in skrivnosti), ki jo ADMIN bere prek `GET /api/v1/audit`. Umik avtomata preveri zalogo v Inventory pred zapisom, zato lahko sočasna polnitev med preverjanjem in umikom pusti zalogo na umaknjenem avtomatu (znana medstoritvena tekma, sprejeto).
@@ -764,7 +768,7 @@ Compose iz teh vrednosti sestavi povezavo do baze: Python (product-, inventory-,
 - `backend/export_openapi.py` zapiše OpenAPI vsake tekoče komponente v njen `openapi.yaml`; z `--check` samo primerja.
 - CI opravilo `smoke` zažene Compose iz praznih baz in oba skripta.
 
-Ukazi: [README](../README.md#lokalni-zagon-načrtovano).
+Ukazi: [README](../README.md#lokalni-zagon).
 
 ## 11. Zahteve predmeta in vzorci
 
