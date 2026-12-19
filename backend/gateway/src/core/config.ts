@@ -47,4 +47,13 @@ export const config = {
   proxyTimeoutMs: parseInt(optional("PROXY_TIMEOUT_MS", "10000"), 10),
   logServiceUrl: optional("LOG_SERVICE_URL", "http://log-service:8000"),
   logServiceToken: optional("LOG_SERVICE_TOKEN", ""),
+  heartbeat: {
+    apiKey: optional("HEARTBEAT_API_KEY", ""),
+    intervalSeconds: parseInt(optional("HEARTBEAT_INTERVAL_SECONDS", "30"), 10),
+    urls: {
+      ales: optional("HEARTBEAT_URL_ALES", ""),
+      nejc: optional("HEARTBEAT_URL_NEJC", ""),
+      darko: optional("HEARTBEAT_URL_DARKO", ""),
+    },
+  },
 };
