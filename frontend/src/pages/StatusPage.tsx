@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchStatus, StatusEntry, StatusList } from "../api/monitors";
 import { formatDateTime } from "../format";
@@ -212,10 +211,6 @@ export default function StatusPage() {
     <div className="page">
       <div className="page-header">
         <h1>Stanje storitev</h1>
-        <nav className="nav" aria-label="Javna navigacija">
-          <Link to="/login">Prijava</Link>
-          <Link to="/map">Zemljevid</Link>
-        </nav>
       </div>
       <p style={{ color: "var(--text-secondary)", marginBottom: 16 }}>
         Ta stran je javna in neodvisna od prehoda (gateway). Vsaka sekcija bere svoj monitor

@@ -1,5 +1,5 @@
 import { useState, FormEvent } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { GatewayError } from "../api/client";
 import { getErrorMessage } from "../api/errors";
@@ -48,9 +48,10 @@ export default function LoginPage() {
         alignItems: "center",
         justifyContent: "center",
         background: "var(--bg)",
+        padding: 16,
       }}
     >
-      <div className="card" style={{ width: 360, padding: 32 }}>
+      <div className="card" style={{ width: 380, padding: 32 }}>
         <h1 style={{ marginBottom: 4 }}>Vending System</h1>
         <p style={{ color: "var(--text-secondary)", marginBottom: 24, fontSize: "0.875rem" }}>
           Prijava v operaterski vmesnik
@@ -98,11 +99,18 @@ export default function LoginPage() {
             {loading ? "Prijavljam..." : "Prijava"}
           </button>
         </form>
+
+        <button
+          type="button"
+          className="guest-btn"
+          onClick={() => navigate("/stanje")}
+          aria-label="Nadaljuj kot gost"
+        >
+          Nadaljuj kot gost
+        </button>
+
         <p style={{ marginTop: 16, fontSize: "0.875rem", color: "var(--text-secondary)" }}>
           Registracije ni. Račun vam ustvari obstoječi operater (Operaterji → Dodaj operaterja).
-        </p>
-        <p style={{ marginTop: 8, fontSize: "0.875rem" }}>
-          <Link to="/stanje">Stanje storitev</Link>
         </p>
       </div>
     </div>

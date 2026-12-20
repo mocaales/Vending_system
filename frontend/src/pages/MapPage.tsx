@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -172,9 +171,6 @@ export default function MapPage() {
     <div className="page">
       <div className="page-header">
         <h1>Prodajni avtomati</h1>
-        <nav className="nav">
-          <Link to="/login">Prijava za operaterje</Link>
-        </nav>
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="form-group" style={{ position: "relative", maxWidth: 420 }}>
