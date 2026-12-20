@@ -10,6 +10,7 @@ interface NavLink {
 // One entry per screen; other screens add their link here.
 const LINKS: NavLink[] = [
   { to: "/map", label: "Zemljevid" },
+  { to: "/stanje", label: "Stanje storitev" },
   { to: "/machines", label: "Avtomati" },
   { to: "/products", label: "Izdelki" },
   { to: "/inventory", label: "Zaloga" },
