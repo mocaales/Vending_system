@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
 
 /* ── Reset & base ─────────────────────────────────── */
 *,
@@ -10,30 +10,44 @@
 }
 
 :root {
-  --bg: #f5f6f8;
+  --bg: #f5f7fb;
   --surface: #ffffff;
-  --border: #e0e3e8;
-  --text: #1a1d23;
-  --text-secondary: #6b7280;
+  --surface-alt: #f8fafc;
+  --border: #e4e7ef;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-secondary: #64748b;
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
+  --accent: #7c3aed;
+  --accent-2: #ec4899;
   --danger: #dc2626;
   --danger-hover: #b91c1c;
-  --btn-secondary: #4b5563;
-  --btn-secondary-hover: #374151;
+  --btn-secondary: #475569;
+  --btn-secondary-hover: #334155;
   --success: #16a34a;
   --warning: #d97706;
-  --radius: 8px;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+  --sidebar-width: 240px;
+  --sidebar-width-collapsed: 68px;
 }
 
 body {
-  font-family: "Roboto", system-ui, sans-serif;
+  font-family:
+    "Inter",
+    system-ui,
+    -apple-system,
+    sans-serif;
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* ── Typography ───────────────────────────────────── */
@@ -154,24 +168,29 @@ table {
   border-radius: var(--radius);
   overflow: hidden;
   box-shadow: var(--shadow);
+  table-layout: auto;
 }
 thead {
-  background: #f9fafb;
+  background: var(--surface-alt);
 }
 th {
   text-align: left;
   padding: 10px 14px;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
   border-bottom: 1px solid var(--border);
+  white-space: nowrap;
 }
 td {
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  vertical-align: top;
 }
 tr:last-child td {
   border-bottom: none;
@@ -221,11 +240,169 @@ tr:hover td {
   cursor: pointer;
 }
 
+/* ── App shell + Sidebar ──────────────────────────── */
+/* Sidebar je fixed in vedno viden ob drsenju. `.app-shell` ima padding-left,
+   da vsebina ne zleze pod sidebar; širina sledi stanju s pomočjo `:has()`. */
+.app-shell {
+  min-height: 100vh;
+  padding-left: var(--sidebar-width);
+  transition: padding-left 0.2s ease;
+}
+.app-shell:has(.sidebar-collapsed) {
+  padding-left: var(--sidebar-width-collapsed);
+}
+.app-main {
+  min-width: 0;
+  background: var(--bg);
+}
+
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: var(--sidebar-width);
+  height: 100vh;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  transition: width 0.2s ease;
+  z-index: 10;
+}
+.sidebar-collapsed {
+  width: var(--sidebar-width-collapsed);
+}
+/* Ko je meni zložen: skrij ves brand (ikona + napis), ostane samo gumb za preklop,
+   ki se centrira — tako ne »izstopi« iz ozkega sidebarja. */
+.sidebar-collapsed .sidebar-brand {
+  display: none;
+}
+.sidebar-collapsed .sidebar-head {
+  justify-content: center;
+  padding: 10px 6px;
+}
+.sidebar-collapsed .sidebar-label,
+.sidebar-collapsed .sidebar-user {
+  display: none;
+}
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 12px;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+}
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+.sidebar-brand:hover {
+  text-decoration: none;
+}
+.sidebar-toggle {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sidebar-toggle:hover {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+.sidebar-nav {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  background: transparent;
+  border: none;
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+.sidebar-link:hover {
+  background: var(--surface-alt);
+  color: var(--text);
+  text-decoration: none;
+}
+.sidebar-link-active {
+  background: #eff6ff;
+  color: var(--primary);
+}
+.sidebar-link-active:hover {
+  background: #dbeafe;
+  color: var(--primary-hover);
+}
+.sidebar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-foot {
+  border-top: 1px solid var(--border);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sidebar-user {
+  padding: 2px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sidebar-user-email {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-logout:hover {
+  color: var(--danger);
+  background: #fef2f2;
+}
+.sidebar-login {
+  background: var(--primary);
+  color: #fff;
+}
+.sidebar-login:hover {
+  background: var(--primary-hover);
+  color: #fff;
+}
+.sidebar-collapsed .sidebar-link {
+  justify-content: center;
+}
+
 /* ── Layout ───────────────────────────────────────── */
 .page {
-  max-width: 960px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 24px 20px;
+  padding: 24px 28px;
 }
 
 .page-header {
@@ -358,9 +535,10 @@ body {
   background: var(--surface);
   -webkit-overflow-scrolling: touch;
 }
+/* Tabela se razteza do roba; dolgi nizi se prelomijo namesto da bi silile vodoravni slajder. */
 .table-wrap table {
   box-shadow: none;
-  min-width: max-content;
+  min-width: 0;
 }
 
 .nav {
@@ -505,6 +683,120 @@ input[type="radio"] {
   .actions button {
     flex: 1 1 auto;
   }
+  /* Na mobilcu sidebar postane vrstica na vrhu, da ne jemlje širine. */
+  .app-shell {
+    flex-direction: column;
+  }
+  .sidebar,
+  .sidebar-collapsed {
+    position: sticky;
+    width: 100%;
+    flex: 0 0 auto;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px 8px;
+  }
+  .sidebar-label,
+  .sidebar-collapsed .sidebar-label {
+    display: none;
+  }
+  .sidebar-foot {
+    flex-direction: row;
+    padding: 6px 8px;
+  }
+  .sidebar-user {
+    display: none;
+  }
+}
+
+/* ── Guest login button (preprost svetlo oranžen gumb) ─ */
+.guest-btn {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: #fed7aa; /* svetlo oranžna */
+  color: #7c2d12;
+  border: none;
+  border-radius: var(--radius);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-align: center;
+}
+.guest-btn:hover {
+  background: #fdba74;
+  color: #7c2d12;
+}
+
+/* ── Top products (mini kartice z barom) ─────────────── */
+.top-products {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.top-product-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.top-product-rank {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  min-width: 28px;
+}
+.top-product-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.top-product-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+.top-product-amount {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.top-product-bar {
+  height: 6px;
+  background: var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.top-product-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  border-radius: inherit;
+  transition: width 0.3s ease;
+}
+
+/* ── Card hover osvežitev ─────────────────────────── */
+.card {
+  transition: box-shadow 0.15s ease;
+}
+.card:hover {
+  box-shadow: var(--shadow-lg);
 }
 
 /* ── Tiskalni pogled (predvsem plan polnjenja) ───────── */

@@ -3,6 +3,7 @@ import { Toaster } from "sonner";
 import AccountPage from "./pages/AccountPage";
 import { AuthProvider } from "./auth/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import PageShell from "./components/PageShell";
 import LoginPage from "./pages/LoginPage";
 import MapPage from "./pages/MapPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -24,159 +25,42 @@ import AuditPage from "./pages/AuditPage";
 import LogsPage from "./pages/LogsPage";
 import StatusPage from "./pages/StatusPage";
 
+/** Zavit v PageShell (sidebar + glavno območje). Login je edina stran brez sidebarja. */
+const shell = (node: React.ReactNode) => <PageShell>{node}</PageShell>;
+const prot = (node: React.ReactNode) => shell(<ProtectedRoute>{node}</ProtectedRoute>);
+
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <Toaster position="top-right" richColors closeButton />
         <Routes>
-          <Route
-            path="/account"
-            element={
-              <ProtectedRoute>
-                <AccountPage />
-              </ProtectedRoute>
-            }
-          />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/map" element={<MapPage />} />
-          <Route path="/stanje" element={<StatusPage />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <DashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/machines"
-            element={
-              <ProtectedRoute>
-                <MachinesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/machines/:id"
-            element={
-              <ProtectedRoute>
-                <MachineOverviewPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/machines/:id/edit"
-            element={
-              <ProtectedRoute>
-                <MachineEditPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/machines/:id/keys"
-            element={
-              <ProtectedRoute>
-                <MachineKeysPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/operators"
-            element={
-              <ProtectedRoute>
-                <OperatorsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/machines/:id/thresholds"
-            element={
-              <ProtectedRoute>
-                <ThresholdsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/closings"
-            element={
-              <ProtectedRoute>
-                <ClosingsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/reconciliations"
-            element={
-              <ProtectedRoute>
-                <ReconciliationsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/products"
-            element={
-              <ProtectedRoute>
-                <ProductsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/categories"
-            element={
-              <ProtectedRoute>
-                <CategoriesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/inventory"
-            element={
-              <ProtectedRoute>
-                <InventoryPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/inventory/movements"
-            element={
-              <ProtectedRoute>
-                <MovementsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/porocila"
-            element={
-              <ProtectedRoute>
-                <ReportsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/plan-polnjenja"
-            element={
-              <ProtectedRoute>
-                <RefillPlanPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/revizija"
-            element={
-              <ProtectedRoute>
-                <AuditPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/logs"
-            element={
-              <ProtectedRoute>
-                <LogsPage />
-              </ProtectedRoute>
-            }
-          />
+
+          {/* Javne strani imajo poln sidebar — prijavljeni se iz njih vrnejo na dashboard. */}
+          <Route path="/map" element={shell(<MapPage />)} />
+          <Route path="/stanje" element={shell(<StatusPage />)} />
+
+          {/* Zaščitene strani. */}
+          <Route path="/" element={prot(<DashboardPage />)} />
+          <Route path="/account" element={prot(<AccountPage />)} />
+          <Route path="/machines" element={prot(<MachinesPage />)} />
+          <Route path="/machines/:id" element={prot(<MachineOverviewPage />)} />
+          <Route path="/machines/:id/edit" element={prot(<MachineEditPage />)} />
+          <Route path="/machines/:id/keys" element={prot(<MachineKeysPage />)} />
+          <Route path="/machines/:id/thresholds" element={prot(<ThresholdsPage />)} />
+          <Route path="/operators" element={prot(<OperatorsPage />)} />
+          <Route path="/closings" element={prot(<ClosingsPage />)} />
+          <Route path="/reconciliations" element={prot(<ReconciliationsPage />)} />
+          <Route path="/products" element={prot(<ProductsPage />)} />
+          <Route path="/categories" element={prot(<CategoriesPage />)} />
+          <Route path="/inventory" element={prot(<InventoryPage />)} />
+          <Route path="/inventory/movements" element={prot(<MovementsPage />)} />
+          <Route path="/porocila" element={prot(<ReportsPage />)} />
+          <Route path="/plan-polnjenja" element={prot(<RefillPlanPage />)} />
+          <Route path="/revizija" element={prot(<AuditPage />)} />
+          <Route path="/logs" element={prot(<LogsPage />)} />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>

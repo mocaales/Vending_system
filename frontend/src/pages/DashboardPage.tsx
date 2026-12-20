@@ -6,6 +6,7 @@ import { useProductNames } from "../api/useProductNames";
 import AlertTable from "../components/AlertTable";
 import NavBar from "../components/NavBar";
 import SectionCard from "../components/SectionCard";
+import TopProducts from "../components/TopProducts";
 import { formatMoney } from "../format";
 
 // Rezerva: ko SSE ne deluje, nadzorna plošča še vedno dobi nove podatke.
@@ -113,15 +114,16 @@ export default function DashboardPage() {
                   )}
                   {d.topProducts.length > 0 && (
                     <>
-                      <h3 style={{ margin: "12px 0 4px" }}>Najbolje prodajani</h3>
-                      <ul>
-                        {d.topProducts.map((p) => (
-                          <li key={p.productId}>
-                            <strong>{productNames[p.productId]}</strong> · {p.quantity} kosov ·{" "}
-                            {formatMoney(p.turnover, d.totals[0]?.currency ?? "EUR")}
-                          </li>
-                        ))}
-                      </ul>
+                      <h3 style={{ margin: "16px 0 4px" }}>Najbolje prodajani</h3>
+                      <TopProducts
+                        items={d.topProducts.map((p) => ({
+                          productId: p.productId,
+                          productName: productNames[p.productId] ?? p.productId,
+                          quantity: p.quantity,
+                          turnover: p.turnover,
+                        }))}
+                        currency={d.totals[0]?.currency ?? "EUR"}
+                      />
                     </>
                   )}
                 </>
