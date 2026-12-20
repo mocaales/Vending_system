@@ -65,8 +65,9 @@ Vsak član ima svoj monitor delovanja storitev (Naloga 5). Pogodba: [docs/03 §1
 | Monitor | Stanje storitev | Swagger |
 |---|---|---|
 | Aleš (Spring Boot, Render + Neon) | [/status](https://vending-system-qb3z.onrender.com/status) | [/docs](https://vending-system-qb3z.onrender.com/docs) |
+| Darko (Express/TS, Render + Neon) | [/status](https://vending-monitor-darko.onrender.com/status) | [/docs](https://vending-monitor-darko.onrender.com/docs) |
 
-Na brezplačnem paketu se monitor brez prometa ustavi, zato prva zahteva lahko traja dlje. Lokalne storitve mu javljajo, ko sta v `.env` nastavljena `HEARTBEAT_URL_ALES` in `HEARTBEAT_API_KEY`.
+Na brezplačnem paketu se monitor brez prometa ustavi, zato prva zahteva lahko traja dlje. Lokalne storitve mu javljajo, ko so v `.env` nastavljeni `HEARTBEAT_URL_ALES`, `HEARTBEAT_URL_DARKO` in `HEARTBEAT_API_KEY`.
 
 ## Lokalni zagon
 
