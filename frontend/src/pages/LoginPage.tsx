@@ -1,5 +1,5 @@
 import { useState, FormEvent } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { GatewayError } from "../api/client";
 import { getErrorMessage } from "../api/errors";
@@ -100,6 +100,9 @@ export default function LoginPage() {
         </form>
         <p style={{ marginTop: 16, fontSize: "0.875rem", color: "var(--text-secondary)" }}>
           Registracije ni. Račun vam ustvari obstoječi operater (Operaterji → Dodaj operaterja).
+        </p>
+        <p style={{ marginTop: 8, fontSize: "0.875rem" }}>
+          <Link to="/stanje">Stanje storitev</Link>
         </p>
       </div>
     </div>
