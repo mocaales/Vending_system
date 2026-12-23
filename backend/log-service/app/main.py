@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from app.api import logs
 from app.core.config import log_service_token
 from app.core.database import run_migrations
+from app.core.heartbeat import start_heartbeat
 from app.core.setup import setup_core
 from app.core.trace import setup_logging
 
@@ -16,7 +17,10 @@ from app.core.trace import setup_logging
 async def lifespan(app: FastAPI):
     log_service_token()  # brez LOG_SERVICE_TOKEN se storitev ne zažene
     run_migrations()  # tabelo ustvarijo samo migracije, ob vsakem zagonu
+    stop_heartbeat = start_heartbeat("log-service")  # None, če ni nastavljenih monitorjev
     yield
+    if stop_heartbeat:
+        stop_heartbeat.set()
 
 
 # Log-service beleži samo na stdout: v RabbitMQ bi vsak uvoz ustvaril nove zapise v vrsti,

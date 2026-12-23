@@ -29,3 +29,15 @@ def rabbitmq_settings() -> dict:
         "user": os.environ.get("RABBITMQ_LOG_CONSUMER_USER", ""),
         "password": os.environ.get("RABBITMQ_LOG_CONSUMER_PASSWORD", ""),
     }
+
+
+def heartbeat_settings() -> dict:
+    """Monitorji v oblaku (docs/03 §13.5): naslovi, skupni ključ in razmik med cikli."""
+    return {
+        "urls": {
+            name: os.environ.get(f"HEARTBEAT_URL_{name.upper()}", "")
+            for name in ("ales", "nejc", "darko")
+        },
+        "key": os.environ.get("HEARTBEAT_API_KEY", "").strip(),
+        "interval": int(os.environ.get("HEARTBEAT_INTERVAL_SECONDS") or 30),
+    }

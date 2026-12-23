@@ -5,8 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.v1 import stock
-from app.core.config import jwt_secret, low_stock_worker_enabled
+from app.core.config import SERVICE_NAME, jwt_secret, low_stock_worker_enabled
 from app.core.database import run_migrations
+from app.core.heartbeat import start_heartbeat
 from app.core.setup import setup_core
 from app.core.trace import setup_logging
 from app.worker import start_alert_worker
@@ -17,9 +18,12 @@ async def lifespan(app: FastAPI):
     jwt_secret()  # brez veljavne JWT_SECRET se storitev ne zažene
     run_migrations()  # tabele ustvarijo samo migracije, ob vsakem zagonu
     stop = start_alert_worker() if low_stock_worker_enabled() else None
+    stop_heartbeat = start_heartbeat(SERVICE_NAME)  # None, če ni nastavljenih monitorjev
     yield
     if stop:
         stop.set()
+    if stop_heartbeat:
+        stop_heartbeat.set()
 
 
 setup_logging()
