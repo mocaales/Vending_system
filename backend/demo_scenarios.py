@@ -15,6 +15,8 @@ Scenariji:
   logging                 prodaja z znanim X-Trace-Id -> zapisi storitev z istim correlation ID
   rabbit-down             RabbitMQ ustavljen -> prodaja in meritev uspeta, po zagonu spet zapisi
                           v vrsti (ustavi zaboj.)
+  heartbeat               product-service ustavljen -> monitorji ga pokažejo DOWN, po zagonu UP
+                          (ustavi zaboj.)
 
 Uporaba (iz korena repozitorija, sklad teče):
     set -a; . ./.env; set +a
@@ -31,6 +33,8 @@ RABBITMQ_MANAGEMENT_URL (privzeto http://127.0.0.1:15672) in LOG_SERVICE_TOKEN. 
 na gostitelju vedno http://127.0.0.1:8090 (LOG_SERVICE_URL v .env je naslov za gateway v
 omrežju Compose). Brez dosegljivega log-service scenarij logging prebere vrsto vending.logs.q
 prek RabbitMQ API.
+Heartbeat: HEARTBEAT_URL_ALES, HEARTBEAT_URL_NEJC, HEARTBEAT_URL_DARKO (nenastavljen monitor se
+preskoči); ključ ni potreben, ker scenarij monitorje samo bere.
 `docker compose` teče v COMPOSE_DIR (privzeto koren repozitorija) z neobvezno COMPOSE_ENV_FILE;
 projekt izbere COMPOSE_PROJECT_NAME.
 Okolje: BOOTSTRAP_OPERATOR_EMAIL, BOOTSTRAP_OPERATOR_PASSWORD, GATEWAY_URL (privzeto
@@ -74,6 +78,19 @@ SALE_LOG_SERVICES = ("gateway", "sales-service", "inventory-service")  # veriga 
 JAVA_SERVICES = ("machine-service", "monitoring-service", "sales-service")
 PEEK_LIMIT = 1000  # RabbitMQ management API zavrne večje count
 ATTEMPTS = 5  # poskusi, da Inventory ustavimo pred outboxom Sales (ta pregleda vsako sekundo)
+MONITORS = ("ales", "nejc", "darko")  # HEARTBEAT_URL_ALES, _NEJC, _DARKO
+MONITORED = (  # pričakovane storitve v vsakem monitorju (docs/03 §13.3)
+    "gateway",
+    "inventory-service",
+    "log-service",
+    "machine-service",
+    "monitoring-service",
+    "product-service",
+    "sales-service",
+)
+STOPPED = "product-service"
+WAKE_SECONDS = 180  # brezplačen monitor se po 15 minutah brez prometa uspava
+MONITOR_WAIT_SECONDS = 150  # prag DOWN je 90 s, storitve javljajo vsakih 30 s
 
 
 def say(text: str) -> None:
@@ -685,8 +702,98 @@ def rabbit_down(http: httpx.Client) -> None:
     say(f"zapisi iz izpada, ki so počakali v pomnilniku: {', '.join(sorted(buffered)) or 'ni'}")
 
 
+def monitor_urls() -> dict[str, str]:
+    """Nastavljeni monitorji iz HEARTBEAT_URL_*; nenastavljene izpiše in preskoči."""
+    urls = {}
+    for name in MONITORS:
+        variable = f"HEARTBEAT_URL_{name.upper()}"
+        url = os.environ.get(variable, "").strip().rstrip("/")
+        if url:
+            urls[name] = url
+        else:
+            say(f"monitor {name}: {variable} ni nastavljen, preskočen")
+    return urls
+
+
+def monitor_client(url: str) -> httpx.Client:
+    """Odjemalec za en monitor; dolga časovna omejitev, ker se uspan monitor zbuja."""
+    return httpx.Client(base_url=url, timeout=60.0)
+
+
+def monitor_live(client: httpx.Client) -> bool:
+    try:
+        return client.get("/health/live").status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def monitor_status(client: httpx.Client) -> dict[str, str]:
+    """Ime storitve -> UP/DOWN iz GET /status; prazno, če monitor ne odgovori."""
+    try:
+        response = client.get("/status")
+    except httpx.HTTPError:
+        return {}
+    if response.status_code != 200:
+        return {}
+    return {service["imeStoritve"]: service["status"] for service in response.json()["storitve"]}
+
+
+def wait_in_every_monitor(
+    clients: dict[str, httpx.Client], wanted: Callable[[dict[str, str]], bool], what: str
+) -> None:
+    """Počaka, da stanje v vsakem monitorju ustreza `wanted`; sicer napaka z imenom monitorja."""
+    for name, client in clients.items():
+        found = poll(lambda c=client: wanted(monitor_status(c)), MONITOR_WAIT_SECONDS, 5)
+        check(bool(found), f"monitor {name}: {what}")
+
+
+def all_up(statuses: dict[str, str]) -> bool:
+    return all(statuses.get(service) == "UP" for service in MONITORED)
+
+
+def only_stopped_down(statuses: dict[str, str]) -> bool:
+    others = [service for service in MONITORED if service != STOPPED]
+    return statuses.get(STOPPED) == "DOWN" and all(statuses.get(s) == "UP" for s in others)
+
+
+def heartbeat(http: httpx.Client) -> None:
+    """Ustavljen product-service: monitorji ga pokažejo DOWN, po zagonu spet UP."""
+    urls = monitor_urls()
+    check(bool(urls), "noben monitor ni nastavljen (HEARTBEAT_URL_ALES, _NEJC, _DARKO v .env)")
+    clients = {name: monitor_client(url) for name, url in urls.items()}
+    try:
+        for name, client in clients.items():
+            woke = poll(lambda c=client: monitor_live(c), WAKE_SECONDS, 5)
+            check(bool(woke), f"monitor {name} se ne zbudi v {WAKE_SECONDS} s")
+        say(f"monitorji budni: {', '.join(clients)}")
+        wait_in_every_monitor(clients, all_up, "vseh 7 storitev ni UP")
+        say("vseh 7 storitev UP v vsakem monitorju")
+
+        compose("stop", STOPPED)
+        try:
+            say(f"docker compose stop {STOPPED}")
+            wait_in_every_monitor(
+                clients, only_stopped_down, f"{STOPPED} ni DOWN ali ostale niso UP"
+            )
+            say(f"{STOPPED} DOWN v vsakem monitorju, ostalih 6 UP")
+        finally:
+            compose("start", STOPPED)
+        say(f"docker compose start {STOPPED}")
+        wait_in_every_monitor(clients, all_up, f"{STOPPED} po zagonu ni UP")
+        say(f"{STOPPED} spet UP v vsakem monitorju")
+
+        for name, client in clients.items():
+            history = client.get(f"/heartbeats/{STOPPED}", params={"limit": 5}).json()
+            say(f"zadnji heartbeati v monitorju {name}:")
+            for item in history["items"]:
+                say(f"  {item['prejetOb']} {item['status']} {item['odzivniCasMs']} ms")
+    finally:
+        for client in clients.values():
+            client.close()
+
+
 # Scenariji, ki zabojnik ustavijo ali ponovno ustvarijo (vedno ga povrnejo): le z imenom ali --all.
-DISRUPTIVE = {"inventory-down", "smtp-outage", "redeploy", "rabbit-down"}
+DISRUPTIVE = {"inventory-down", "smtp-outage", "redeploy", "rabbit-down", "heartbeat"}
 
 SCENARIOS = {
     "refill": refill,
@@ -702,6 +809,7 @@ SCENARIOS = {
     "jwt": jwt_scenario,
     "logging": logging_scenario,
     "rabbit-down": rabbit_down,
+    "heartbeat": heartbeat,
 }
 
 

@@ -234,3 +234,97 @@ def test_log_service_is_used_only_with_a_token_and_a_healthy_answer():
     assert demo.log_service_available("http://log", "tok", transport=up)
     assert not demo.log_service_available("http://log", "", transport=up)
     assert not demo.log_service_available("http://log", "tok", transport=down)
+
+
+# --- heartbeat (issue #231): monitorji so FakeGateway na svojem naslovu --------------------------
+
+MONITORED = (
+    "gateway",
+    "inventory-service",
+    "log-service",
+    "machine-service",
+    "monitoring-service",
+    "product-service",
+    "sales-service",
+)
+HB_STOP = ("stop", "product-service")
+HB_START = ("start", "product-service")
+LAST = {
+    "items": [
+        {"status": "UP", "odzivniCasMs": 3, "prejetOb": "2026-12-23T12:00:30Z"},
+        {"status": "UP", "odzivniCasMs": 2, "prejetOb": "2026-12-23T12:00:00Z"},
+    ]
+}
+
+
+def monitor_status(product="UP"):
+    services = [
+        {"imeStoritve": name, "status": product if name == "product-service" else "UP"}
+        for name in MONITORED
+    ]
+    return (200, {"storitve": services})
+
+
+@pytest.fixture
+def heartbeat_monitors(monkeypatch):
+    """Nastavi naslove monitorjev ales in nejc (darko ni nastavljen) in vrne njune odgovore."""
+    for name in ("ALES", "NEJC", "DARKO"):
+        monkeypatch.delenv(f"HEARTBEAT_URL_{name}", raising=False)
+    monkeypatch.setenv("HEARTBEAT_URL_ALES", "https://ales.example")
+    monkeypatch.setenv("HEARTBEAT_URL_NEJC", "https://nejc.example/")
+    monitors = {}
+
+    def add(url, statuses):
+        monitors[url] = FakeGateway(
+            {
+                ("GET", "/health/live"): (200, {"status": "UP"}),
+                ("GET", "/status"): statuses,
+                ("GET", "/heartbeats/product-service"): (200, LAST),
+            }
+        )
+
+    def client_for(url):
+        return httpx.Client(base_url=url, transport=httpx.MockTransport(monitors[url].handle))
+
+    monkeypatch.setattr(demo, "monitor_client", client_for)
+    monkeypatch.setattr(demo, "MONITOR_WAIT_SECONDS", 0)
+    return add
+
+
+def test_heartbeat_shows_the_stopped_service_down_and_up_again(
+    heartbeat_monitors, compose_calls, capsys
+):
+    for url in ("https://ales.example", "https://nejc.example"):
+        heartbeat_monitors(url, [monitor_status(), monitor_status("DOWN"), monitor_status()])
+
+    demo.heartbeat(None)
+
+    assert compose_calls == [HB_STOP, HB_START]
+    out = capsys.readouterr().out
+    assert "darko: HEARTBEAT_URL_DARKO ni nastavljen" in out
+    assert "2026-12-23T12:00:30Z UP 3 ms" in out
+
+
+def test_heartbeat_needs_at_least_one_monitor(monkeypatch, compose_calls):
+    for name in ("ALES", "NEJC", "DARKO"):
+        monkeypatch.delenv(f"HEARTBEAT_URL_{name}", raising=False)
+
+    with pytest.raises(SmokeError, match="noben monitor"):
+        demo.heartbeat(None)
+
+    assert compose_calls == []
+
+
+def test_service_is_started_again_when_it_never_goes_down(heartbeat_monitors, compose_calls):
+    for url in ("https://ales.example", "https://nejc.example"):
+        heartbeat_monitors(url, monitor_status())
+
+    with pytest.raises(SmokeError, match="product-service ni DOWN"):
+        demo.heartbeat(None)
+
+    assert compose_calls == [HB_STOP, HB_START]
+
+
+def test_heartbeat_does_not_run_by_default():
+    assert "heartbeat" in demo.SCENARIOS
+    assert "heartbeat" in demo.DISRUPTIVE

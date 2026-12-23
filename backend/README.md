@@ -85,7 +85,7 @@ Okolje za dnevnike: `RABBITMQ_ADMIN_USER`, `RABBITMQ_ADMIN_PASSWORD` (iz `.env`)
 
 Varni scenariji (brez posega v zabojnike): `refill`, `repeated-sale`, `archive-reconciliation`, `temperature`, `offline`, `foreign-key`, `retire-with-stock`, `jwt`, `logging`.
 
-Moteči scenariji (`inventory-down`, `smtp-outage`, `redeploy`, `rabbit-down`) se poženejo samo po imenu ali z `--all`. Zabojnik vedno povrnejo (`docker compose`).
+Moteči scenariji (`inventory-down`, `smtp-outage`, `redeploy`, `rabbit-down`, `heartbeat`) se poženejo samo po imenu ali z `--all`. Zabojnik vedno povrnejo (`docker compose`).
 
 | Scenarij | Koraki | Dokaz |
 |---|---|---|
@@ -102,6 +102,7 @@ Moteči scenariji (`inventory-down`, `smtp-outage`, `redeploy`, `rabbit-down`) s
 | `smtp-outage` (moteč) | Mailpit ustavljen med alarmom, nato ponoven zagon | obvestilo `PENDING`, po zagonu `SENT` |
 | `redeploy` (moteč) | ponovni zagon sales-service med klici prek gatewaya | klici se po ponovnem zagonu nadaljujejo |
 | `rabbit-down` (moteč) | `docker compose stop rabbitmq`, prodaja in meritev, zagon | oboje 201, ostali zabojniki healthy; po zagonu novi zapisi v vrsti |
+| `heartbeat` (moteč) | zbudi monitorje iz `HEARTBEAT_URL_*`, `docker compose stop product-service`, zagon | v vsakem monitorju najprej vseh 7 `UP`, v 150 s `product-service` `DOWN` in ostalih 6 `UP`, po zagonu spet `UP`; izpiše zadnjih 5 heartbeatov |
 
 Ročno preverjanje JWT:
 

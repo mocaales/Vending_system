@@ -117,3 +117,28 @@ curl -s -X POST http://127.0.0.1:8090/logs -H "X-Service-Token: $LOG_SERVICE_TOK
 curl -s "http://127.0.0.1:8090/logs/2026-12-15/2026-12-15?correlationId=<X-Trace-Id>" -H "X-Service-Token: $LOG_SERVICE_TOKEN"   # izpis po datumih
 curl -s -o /dev/null -w "%{http_code}\n" -X DELETE http://127.0.0.1:8090/logs -H "X-Service-Token: $LOG_SERVICE_TOKEN"        # brisanje (204)
 ```
+
+### Heartbeat in monitorji (Naloga 5)
+
+Nastavitev v `.env` (vrednosti niso v repozitoriju; ključ dobiš od člana po zasebnem kanalu):
+
+- `HEARTBEAT_URL_ALES`, `HEARTBEAT_URL_NEJC`, `HEARTBEAT_URL_DARKO`: naslovi iz tabele [Monitorji v oblaku](#monitorji-v-oblaku), `https`, brez poti;
+- `HEARTBEAT_API_KEY`: skupni ključ treh monitorjev.
+
+Po spremembi naslovov znova zgradi sklad (`docker compose up -d --build --wait`), ker Web UI naslove dobi ob gradnji.
+
+Predstavitev:
+
+1. Nekaj minut pred zagovorom odpri `/status` vseh treh monitorjev; brezplačen monitor po 15 minutah brez prometa zaspi in se zbuja približno minuto.
+2. Swagger v oblaku (`/docs` iz tabele): `GET /status`, `POST /heartbeats` z gumbom **Authorize**.
+3. Web UI → **Stanje storitev** (http://localhost:5173/stanje): vse storitve `UP` v vseh treh monitorjih.
+4. Scenarij: `product-service` ustavi, počaka, da je v vsakem monitorju `DOWN`, in ga znova zažene.
+
+   ```bash
+   set -a; . ./.env; set +a
+   python backend/demo_scenarios.py heartbeat
+   ```
+
+5. Zgodovina: `GET /heartbeats/product-service?limit=5` v Swaggerju monitorja (scenarij jo izpiše tudi sam).
+
+Po delu sklad ustavi (`docker compose stop`) ali izprazni `HEARTBEAT_URL_*`, da storitve ne pošiljajo neprekinjeno in se brezplačne ure (Render, Neon) ne porabijo.
