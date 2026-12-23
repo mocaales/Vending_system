@@ -429,7 +429,7 @@ Pričakovane storitve: `machine-service`, `monitoring-service`, `sales-service`,
 - Isto telo pošlje vsem nastavljenim monitorjem neodvisno, s časovno omejitvijo 10 s in brez ponavljanja; naslednji cikel je ponovitev.
 - Nedosegljiv monitor nikoli ne vpliva na zahteve, zagon ali `/health/*` storitve.
 - V dnevnik gre samo sprememba: WARN ob prvem neuspehu, INFO ob obnovi. Ključa ne zapiše.
-- Naslov monitorja v oblaku mora biti `https`, ker gre ključ v glavi. Java storitve javni naslov `http` preskočijo z opozorilom; `http` velja samo za lokalni monitor.
+- Naslov monitorja v oblaku mora biti `https`, ker gre ključ v glavi. Pošiljatelji javni naslov `http` preskočijo z enim opozorilom ob zagonu, brez naslova in ključa. `http` velja samo za lokalni monitor: `localhost`, `127.x`, `::1`, `host.docker.internal` in ime brez pike (npr. zabojnik v Compose).
 
 ### 13.5 Spremenljivke okolja
 
